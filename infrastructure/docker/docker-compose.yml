@@ -1,0 +1,332 @@
+# =============================================================================
+# Secureline GRC Platform — Local Development Stack
+# =============================================================================
+# Services:
+#   postgres      → Primary relational DB (port 5432)
+#   redis         → Cache + job queues (port 6379)
+#   minio         → S3-compatible object storage (ports 9000/9001)
+#   opensearch    → Full-text search + audit log indexing (port 9200)
+#   keycloak      → Identity & Access Management / OIDC provider (port 8080)
+#   opa           → Open Policy Agent for fine-grained authz (port 8181)
+#   temporal      → Durable workflow orchestration (port 7233)
+#   temporal-ui   → Temporal Web UI (port 8233)
+#   mailhog       → Local SMTP + mail UI for dev (ports 1025/8025)
+#
+# Usage:
+#   docker compose up -d          # start all services
+#   docker compose down -v        # stop and remove volumes (destructive)
+#   docker compose logs -f <svc>  # tail logs for a service
+# =============================================================================
+
+version: "3.9"
+
+# ---------------------------------------------------------------------------
+# Named volumes — all data stores mount to named volumes so data persists
+# across container restarts. Use `docker compose down -v` to wipe everything.
+# ---------------------------------------------------------------------------
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  minio_data:
+    driver: local
+  opensearch_data:
+    driver: local
+  keycloak_data:
+    driver: local
+  temporal_data:
+    driver: local
+
+# ---------------------------------------------------------------------------
+# Single bridge network shared by all services so containers can resolve
+# each other by service name (e.g. postgres:5432, redis:6379).
+# ---------------------------------------------------------------------------
+networks:
+  grc-network:
+    driver: bridge
+    name: grc-network
+
+services:
+
+  # -------------------------------------------------------------------------
+  # PostgreSQL 16
+  # Primary OLTP database for all GRC entities (frameworks, controls, risks,
+  # evidence, audits, users). Using pg16 for improved performance + logical
+  # replication support when we add read replicas.
+  # -------------------------------------------------------------------------
+  postgres:
+    image: postgres:16
+    container_name: grc-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: grc
+      # Enable logging of slow queries (>100ms) to help with query tuning
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Mount init scripts — runs once on first startup (alphabetical order)
+      - ./init-scripts/postgres:/docker-entrypoint-initdb.d:ro
+    networks:
+      - grc-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d grc"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    # Tuning for local dev — not for production use
+    command: >
+      postgres
+        -c max_connections=200
+        -c shared_buffers=256MB
+        -c effective_cache_size=1GB
+        -c maintenance_work_mem=128MB
+        -c checkpoint_completion_target=0.9
+        -c wal_buffers=16MB
+        -c default_statistics_target=100
+        -c log_min_duration_statement=100
+        -c log_statement=ddl
+
+  # -------------------------------------------------------------------------
+  # Redis 7 (Alpine)
+  # Used for: session cache, API response caching, BullMQ job queues,
+  # distributed locks, rate limiting counters, and pub/sub for real-time
+  # notifications. Alpine image keeps the footprint minimal.
+  # -------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: grc-redis
+    restart: unless-stopped
+    ports:
+      - "6381:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - grc-network
+    # AOF persistence: every second fsync balances durability vs performance.
+    # For dev we keep this lightweight; production uses RDB + AOF.
+    command: >
+      redis-server
+        --appendonly yes
+        --appendfsync everysec
+        --maxmemory 512mb
+        --maxmemory-policy allkeys-lru
+        --loglevel notice
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # -------------------------------------------------------------------------
+  # MinIO — S3-compatible Object Storage
+  # Stores evidence files, audit exports, policy documents, and report
+  # attachments. The console (9001) provides a web UI for bucket management.
+  # In production this is replaced by AWS S3.
+  # -------------------------------------------------------------------------
+  minio:
+    image: minio/minio:latest
+    container_name: grc-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: miniosecret
+      # Enable audit logging for compliance traceability
+      MINIO_AUDIT_WEBHOOK_ENABLE: "off"
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Web console
+    volumes:
+      - minio_data:/data
+    networks:
+      - grc-network
+    command: server /data --console-address :9001
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # -------------------------------------------------------------------------
+  # OpenSearch 2 — Search & Analytics
+  # Powers full-text search across controls, risks, and evidence. Also used
+  # for audit log indexing and dashboards via OpenSearch Dashboards.
+  # Security is disabled for local dev; always enabled in production.
+  # Heap capped at 512m for dev machines; tune to 50% of RAM in production.
+  # -------------------------------------------------------------------------
+  opensearch:
+    image: opensearchproject/opensearch:2
+    container_name: grc-opensearch
+    restart: unless-stopped
+    environment:
+      - cluster.name=grc-local
+      - node.name=grc-opensearch-node1
+      - discovery.type=single-node
+      # Disable security plugin for local dev ONLY
+      - plugins.security.disabled=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+      - bootstrap.memory_lock=true
+      # Suppress noisy startup logs
+      - logger.level=WARN
+    ulimits:
+      # Required for memory-locked JVM heap
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "9200:9200"
+      - "9600:9600"   # Performance Analyzer
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    networks:
+      - grc-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://localhost:9200/_cluster/health | grep -q '200'"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # -------------------------------------------------------------------------
+  # Keycloak — Identity & Access Management
+  # Provides OIDC/OAuth2 for authentication, plus fine-grained role mapping.
+  # GRC roles: SUPER_ADMIN, ORG_ADMIN, AUDITOR, CONTROL_OWNER, READ_ONLY.
+  # start-dev mode enables H2 for dev; production uses the external postgres DB.
+  # -------------------------------------------------------------------------
+  keycloak:
+    image: quay.io/keycloak/keycloak:latest
+    container_name: grc-keycloak
+    restart: unless-stopped
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      # In production, point to the external postgres instance
+      KC_DB: dev-file
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_STRICT_HTTPS: "false"
+      # Log format for structured parsing
+      KC_LOG_LEVEL: INFO
+    ports:
+      - "8080:8080"
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+    networks:
+      - grc-network
+    command: start-dev
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # -------------------------------------------------------------------------
+  # Open Policy Agent — Authorization Engine
+  # Evaluates fine-grained RBAC/ABAC policies for every API action.
+  # Policies are Rego files mounted from the /opa directory.
+  # debug log level is useful locally; use info in staging/production.
+  # -------------------------------------------------------------------------
+  opa:
+    image: openpolicyagent/opa:latest
+    container_name: grc-opa
+    restart: unless-stopped
+    ports:
+      - "8181:8181"
+    volumes:
+      - ./opa/policies:/policies:ro
+    networks:
+      - grc-network
+    command:
+      - "run"
+      - "--server"
+      - "--log-level=debug"
+      - "--addr=0.0.0.0:8181"
+      - "--set=decision_logs.console=true"
+      - "/policies"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8181/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # -------------------------------------------------------------------------
+  # Temporal — Durable Workflow Engine
+  # Orchestrates long-running GRC workflows: evidence collection pipelines,
+  # scheduled compliance scans, multi-step approval workflows, and
+  # notification fanout. auto-setup image initialises the DB schema and
+  # creates the default namespace on first boot.
+  # -------------------------------------------------------------------------
+  temporal:
+    image: temporalio/auto-setup:latest
+    container_name: grc-temporal
+    restart: unless-stopped
+    environment:
+      - DB=postgresql
+      - DB_PORT=5432
+      - POSTGRES_USER=postgres
+      - POSTGRES_PWD=postgres
+      - POSTGRES_SEEDS=postgres
+      - DYNAMIC_CONFIG_FILE_PATH=/etc/temporal/config/dynamicconfig.yaml
+      - DEFAULT_NAMESPACE=TEMPORAL
+      - DEFAULT_NAMESPACE_RETENTION=7
+      # Enable metrics endpoint for Prometheus scraping
+      - TEMPORAL_BROADCAST_ADDRESS=0.0.0.0
+    ports:
+      - "7233:7233"   # gRPC frontend
+    volumes:
+      - temporal_data:/etc/temporal/config
+    networks:
+      - grc-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # -------------------------------------------------------------------------
+  # Temporal UI — Web Console
+  # Provides workflow visibility: history, activity traces, retry states.
+  # Essential for debugging async GRC workflows in development.
+  # -------------------------------------------------------------------------
+  temporal-ui:
+    image: temporalio/ui:latest
+    container_name: grc-temporal-ui
+    restart: unless-stopped
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_CORS_ORIGINS: "http://localhost:3000"
+    ports:
+      - "8233:8080"
+    networks:
+      - grc-network
+    depends_on:
+      - temporal
+
+  # -------------------------------------------------------------------------
+  # MailHog — Local SMTP Trap
+  # Captures all outbound email (notifications, audit alerts, report delivery)
+  # without sending real emails. Web UI at http://localhost:8025.
+  # API: SMTP on port 1025, HTTP on port 8025.
+  # -------------------------------------------------------------------------
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: grc-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # Web UI
+    networks:
+      - grc-network
+    # MailHog has no persistent storage by design — emails are ephemeral
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -1,0 +1,148 @@
+{
+  "discoveredAt": "2026-03-16T08:45:00.000Z",
+  "account": {
+    "accountId": "312192174347",
+    "arn": "arn:aws:iam::312192174347:root",
+    "region": "us-east-1",
+    "mfaEnabled": true,
+    "mfaDevice": "arn:aws:iam::312192174347:mfa/iPhone17",
+    "passwordLastUsed": "2026-03-15T18:03:08Z",
+    "accountCreated": "2025-11-19T15:45:03Z"
+  },
+  "iam": {
+    "summary": {
+      "users": 0,
+      "roles": 4,
+      "policies": 1,
+      "groups": 0,
+      "mfaDevices": 1,
+      "accountMFAEnabled": true,
+      "accountAccessKeysPresent": 1,
+      "passwordPolicyConfigured": false
+    },
+    "accessKeys": [
+      {
+        "accessKeyId": "AKIAURMA2REF6BC4MX74",
+        "status": "Active",
+        "createDate": "2026-03-16T00:33:59Z"
+      },
+      {
+        "accessKeyId": "AKIAURMA2REFUTCUVWD6",
+        "status": "Active",
+        "createDate": "2026-02-05T13:02:41Z"
+      }
+    ],
+    "roles": [
+      {
+        "roleName": "SecurelineGRCReadOnly",
+        "arn": "arn:aws:iam::312192174347:role/SecurelineGRCReadOnly",
+        "createDate": "2026-03-15T18:13:16Z",
+        "attachedPolicies": ["AWSConfigUserAccess", "AmazonGuardDutyReadOnlyAccess", "ViewOnlyAccess", "AWSSecurityHubReadOnlyAccess", "SecurityAudit"]
+      },
+      {
+        "roleName": "AmplifySSRLoggingRole-2393a8dd-fee6-440a-94a6-d5a81c7eb54f",
+        "arn": "arn:aws:iam::312192174347:role/service-role/AmplifySSRLoggingRole-2393a8dd-fee6-440a-94a6-d5a81c7eb54f",
+        "createDate": "2026-02-06T16:11:29Z",
+        "attachedPolicies": ["AmplifySSRLoggingPolicy-2393a8dd-fee6-440a-94a6-d5a81c7eb54f"]
+      },
+      {
+        "roleName": "AWSServiceRoleForSupport",
+        "arn": "arn:aws:iam::312192174347:role/aws-service-role/support.amazonaws.com/AWSServiceRoleForSupport",
+        "createDate": "2025-11-19T15:45:03Z",
+        "attachedPolicies": ["AWSSupportServiceRolePolicy"]
+      },
+      {
+        "roleName": "AWSServiceRoleForTrustedAdvisor",
+        "arn": "arn:aws:iam::312192174347:role/aws-service-role/trustedadvisor.amazonaws.com/AWSServiceRoleForTrustedAdvisor",
+        "createDate": "2025-11-19T15:45:03Z",
+        "attachedPolicies": ["AWSTrustedAdvisorServiceRolePolicy"]
+      }
+    ]
+  },
+  "vpc": {
+    "vpcs": [
+      {
+        "vpcId": "vpc-0754fed34f082aab4",
+        "cidrBlock": "172.31.0.0/16",
+        "isDefault": true,
+        "state": "available",
+        "tenancy": "default",
+        "internetGatewayBlockMode": "off"
+      }
+    ],
+    "subnets": [
+      {"subnetId": "subnet-0efe4f7f8900c72ae", "az": "us-east-1a", "cidr": "172.31.0.0/20", "mapPublicIpOnLaunch": true},
+      {"subnetId": "subnet-052d308c0dc0bb3ee", "az": "us-east-1b", "cidr": "172.31.80.0/20", "mapPublicIpOnLaunch": true},
+      {"subnetId": "subnet-058539fd094ab0e49", "az": "us-east-1c", "cidr": "172.31.16.0/20", "mapPublicIpOnLaunch": true},
+      {"subnetId": "subnet-08782f33a25959d34", "az": "us-east-1d", "cidr": "172.31.32.0/20", "mapPublicIpOnLaunch": true},
+      {"subnetId": "subnet-00adeb19e130ea06f", "az": "us-east-1e", "cidr": "172.31.48.0/20", "mapPublicIpOnLaunch": true},
+      {"subnetId": "subnet-0fc586c48ecd5cf53", "az": "us-east-1f", "cidr": "172.31.64.0/20", "mapPublicIpOnLaunch": true}
+    ],
+    "internetGateways": [
+      {"igwId": "igw-05676724a06f673ad", "vpcId": "vpc-0754fed34f082aab4", "state": "available"}
+    ],
+    "natGateways": [],
+    "flowLogs": [],
+    "networkAcls": [
+      {"aclId": "acl-05875a128c93c029e", "vpcId": "vpc-0754fed34f082aab4", "isDefault": true, "entryCount": 4}
+    ],
+    "routeTables": [
+      {
+        "rtbId": "rtb-0589c62796adcaa0f",
+        "vpcId": "vpc-0754fed34f082aab4",
+        "routes": [
+          {"destination": "172.31.0.0/16", "target": "local"},
+          {"destination": "0.0.0.0/0", "target": "igw-05676724a06f673ad"}
+        ]
+      }
+    ],
+    "securityGroups": [
+      {
+        "groupId": "sg-077399e483a8e221f",
+        "groupName": "default",
+        "vpcId": "vpc-0754fed34f082aab4",
+        "description": "default VPC security group",
+        "ingressRules": [{"protocol": "-1", "selfReferencing": true}],
+        "egressRules": [{"protocol": "-1", "cidr": "0.0.0.0/0"}]
+      }
+    ]
+  },
+  "compute": {
+    "ec2Instances": [],
+    "lambdaFunctions": [],
+    "ecsCluster": [],
+    "eksClusters": []
+  },
+  "storage": {
+    "s3Buckets": [],
+    "ebsVolumes": [],
+    "dynamoTables": []
+  },
+  "database": {
+    "rdsInstances": []
+  },
+  "messaging": {
+    "snsTopics": [],
+    "sqsQueues": []
+  },
+  "security": {
+    "cloudTrailTrails": [],
+    "kmsKeys": [],
+    "configRules": [],
+    "securityHubEnabled": false,
+    "guardDutyEnabled": false
+  },
+  "amplify": {
+    "apps": [
+      {
+        "appId": "d3f82ilxu9c6fx",
+        "name": "GovernanceRiskandCompliance",
+        "platform": "WEB_COMPUTE",
+        "repository": "https://github.com/secureline-io/GovernanceRiskandCompliance",
+        "defaultDomain": "d3f82ilxu9c6fx.amplifyapp.com",
+        "productionBranch": {"branchName": "main", "status": "FAILED", "lastDeployTime": "2026-02-12T05:04:26Z"},
+        "createDate": "2026-02-06T16:11:31Z"
+      }
+    ]
+  }
+}

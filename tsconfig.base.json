@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "strictNullChecks": true,
+    "noImplicitAny": true,
+    "paths": {
+      "@grc/shared/*": ["./packages/shared/*"],
+      "@grc/types": ["./packages/shared/types/index.ts"],
+      "@grc/utils": ["./packages/shared/utils/index.ts"],
+      "@grc/validators": ["./packages/shared/validators/index.ts"]
+    }
+  },
+  "exclude": ["node_modules", "dist"]
+}

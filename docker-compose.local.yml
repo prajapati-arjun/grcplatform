@@ -1,0 +1,354 @@
+# ═══════════════════════════════════════════════════════════════════
+# Secureline GRC — LOCAL stack for Mac Docker Desktop
+# ───────────────────────────────────────────────────────────────────
+# Runs the full platform on your laptop with the *current working tree*
+# (uncommitted changes included) so you can verify everything before
+# committing to production.
+#
+# What's in here:
+#   ┌── grc-postgres   PostgreSQL 16   localhost:5436 → 5432
+#   ├── grc-redis      Redis 7         localhost:6382 → 6379
+#   ├── grc-minio      S3-compat       localhost:9002 (api) + 9003 (console)
+#   │                   moved off :9000 — Jenkins owns that port on this machine
+#   ├── grc-api        NestJS API      localhost:3001 → 3001
+#   └── grc-web        Next.js web     localhost:3000 → 3000
+#
+# Quickstart (from repo root):
+#   docker compose -f docker-compose.local.yml up -d --build
+#   open http://localhost:3000
+#
+# Login:    admin@acme-corp.com / Demo123!
+#
+# To rebuild after code changes:
+#   docker compose -f docker-compose.local.yml up -d --build api web
+#
+# To wipe the database (start fresh):
+#   docker compose -f docker-compose.local.yml down -v
+#
+# Why not the existing docker-compose.dev.yml?
+#   That stack only ships infra (db/cache/minio) — it expects you to
+#   `pnpm dev` the API + web on your host machine. This local stack
+#   bakes the API + web into containers so you don't need Node 20
+#   installed on your Mac, and the build process produces the same
+#   artefact that ECS / Vercel will eventually consume.
+# ═══════════════════════════════════════════════════════════════════
+
+volumes:
+  pg_data_local:
+  redis_data_local:
+  minio_data_local:
+  localstack_data_local:
+
+networks:
+  grc-local:
+    driver: bridge
+
+services:
+  # ────────────────────────────────────────────────────────────────
+  # Infrastructure
+  # ────────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: grc-postgres-local
+    restart: unless-stopped
+    ports:
+      - "5436:5432"        # 5436 chosen to avoid collision with the
+                           # existing dev stack on 5434.
+    environment:
+      POSTGRES_DB: grc
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=en_US.utf8"
+    volumes:
+      - pg_data_local:/var/lib/postgresql/data
+    networks: [grc-local]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d grc"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: grc-redis-local
+    restart: unless-stopped
+    ports:
+      - "6382:6379"        # 6382 to avoid collision with dev (6381) +
+                           # any local Redis on 6379.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data_local:/data
+    networks: [grc-local]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: grc-minio-local
+    restart: unless-stopped
+    ports:
+      - "9002:9000"        # API
+      - "9003:9001"        # Console
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    command: ["server", "/data", "--console-address", ":9001"]
+    volumes:
+      - minio_data_local:/data
+    networks: [grc-local]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # MinIO bucket bootstrapper — creates the evidence bucket on first run
+  minio-init:
+    image: minio/mc:latest
+    container_name: grc-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks: [grc-local]
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 minioadmin minioadmin &&
+      mc mb -p local/grc-evidence-local || true &&
+      mc mb -p local/grc-reports-local  || true &&
+      echo '[minio-init] buckets ready'
+      "
+    restart: "no"
+
+  # ────────────────────────────────────────────────────────────────
+  # LocalStack — fake AWS for testing the AWS integration connector
+  # without paying AWS
+  #
+  # Opt-in via profile so it doesn't bloat the default stack
+  # (LocalStack idles at ~400 MB RAM):
+  #   docker compose -f docker-compose.local.yml --profile aws-mock up -d
+  #
+  # Endpoint:           http://localhost:4566 (single port for all AWS services)
+  # AWS_ACCESS_KEY_ID:  test
+  # AWS_SECRET_KEY:     test
+  # Region:             us-east-1 (any works; LocalStack ignores it)
+  #
+  # In API env (when profile is on), point AWS SDK at LocalStack:
+  #   AWS_ENDPOINT_URL=http://localstack:4566
+  #
+  # Services enabled:   s3, iam, sts, ec2, config, ses, sns
+  #                     (matches our AWS connector + email needs)
+  # ────────────────────────────────────────────────────────────────
+  localstack:
+    image: localstack/localstack:3.7
+    container_name: grc-localstack
+    profiles: ["aws-mock"]   # only starts when --profile aws-mock is passed
+    ports:
+      - "4566:4566"          # AWS API gateway
+      - "4510-4559:4510-4559"  # service ports (rarely needed)
+    environment:
+      SERVICES: "s3,iam,sts,ec2,config,ses,sns"
+      DEBUG: "0"
+      DOCKER_HOST: "unix:///var/run/docker.sock"
+      LOCALSTACK_HOST: "localstack"
+      DATA_DIR: "/var/lib/localstack"
+      PERSISTENCE: "1"        # survive container restarts
+    volumes:
+      - localstack_data_local:/var/lib/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:4566/_localstack/health | grep -q '\"running\"' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    networks: [grc-local]
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────────────
+  # API (NestJS) — built from the current working tree
+  # ────────────────────────────────────────────────────────────────
+  api:
+    container_name: grc-api-local
+    build:
+      # We target the `build` stage of the Dockerfile (NOT the lean
+      # `runner` stage) so dev deps — including ts-node + tsconfig-paths
+      # — stay in the image. Seeding (`npx prisma db seed`) needs them.
+      # The image is ~500 MB instead of ~160 MB; fine for local, never
+      # used in production.
+      context: ./apps/api
+      dockerfile: ../../infrastructure/docker/Dockerfile.api
+      target: build
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+
+      # ── Database ──────────────────────────────────────────────
+      DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/grc?schema=public"
+
+      # ── Redis ─────────────────────────────────────────────────
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DB: 0
+
+      # ── JWT ──────────────────────────────────────────────────
+      # Local-only secrets; do NOT use in any non-local environment.
+      JWT_SECRET: "local-only-jwt-secret-32-chars-minimum-not-for-production"
+      JWT_REFRESH_SECRET: "local-only-refresh-secret-32-chars-minimum-not-for-production"
+      JWT_AUDIENCE: secureline-grc-web
+      JWT_ISSUER: secureline-grc
+
+      # Express session middleware (Joi requires min 32 chars).
+      SESSION_SECRET: "local-only-session-secret-32-chars-minimum-not-for-production"
+
+      # ── Vault (AES-256-GCM master key for cloud creds + MFA) ─
+      APP_ENCRYPTION_KEY: "local-only-encryption-key-not-for-production-32"
+
+      # ── CORS ─────────────────────────────────────────────────
+      # Must be CORS_ORIGINS (plural) — that is the key Joi validation
+      # and configuration.ts read. CORS_ORIGIN (singular) is silently
+      # ignored and the API falls back to its hardcoded default of
+      # http://localhost:3000 (which happens to be correct for local,
+      # but relying on the fallback is fragile and misleading).
+      CORS_ORIGINS: "http://localhost:3000"
+
+      # ── Object storage (S3-compatible, MinIO) ────────────────
+      # The Joi validation schema (src/config/validation.ts) and
+      # configuration.ts ONLY read AWS_S3_* names. The S3_* aliases
+      # (S3_ENDPOINT, S3_FORCE_PATH_STYLE, etc.) are NOT read by the
+      # NestJS config layer — they were dead env vars that caused evidence
+      # uploads to silently fall through to real AWS SDK without a custom
+      # endpoint, producing ConnectError / 403 responses from AWS.
+      # Fixed: use the canonical AWS_S3_* names the code actually reads.
+      AWS_S3_BUCKET: "grc-evidence-local"
+      AWS_REGION: "us-east-1"
+      AWS_ACCESS_KEY_ID: "minioadmin"
+      AWS_SECRET_ACCESS_KEY: "minioadmin"
+      AWS_S3_ENDPOINT: "http://minio:9000"
+      AWS_S3_FORCE_PATH_STYLE: "true"
+      # AWS_S3_PUBLIC_ENDPOINT is the browser-facing URL for pre-signed
+      # download links. The browser runs on the host machine and reaches
+      # MinIO via the published port 9002 (not the internal :9000).
+      AWS_S3_PUBLIC_ENDPOINT: "http://localhost:9002"
+      S3_BUCKET_EVIDENCE: "grc-evidence-local"
+      S3_BUCKET_REPORTS:  "grc-reports-local"
+
+      # ── Mail (stub for local) ────────────────────────────────
+      MAIL_TRANSPORT: stub
+
+      # ── Feature flags ────────────────────────────────────────
+      KEYCLOAK_ENABLED: "false"
+      ALLOW_DEV_AUTH_IN_PROD: "false"
+
+    networks: [grc-local]
+    # Use Node directly instead of wget/curl — neither is installed in
+    # the build-stage image, and we don't want to add them just for the
+    # local stack. Exit 0 ⇔ API responded with 2xx.
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - >-
+          node -e "require('http').get('http://localhost:3001/api/v1/health',
+          r => process.exit(r.statusCode < 400 ? 0 : 1)).on('error', () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+    # On first boot the entrypoint runs migrations + seeds, then
+    # boots the API. Subsequent boots skip seeding (the seed is
+    # idempotent — won't duplicate rows).
+    #
+    # Why install ts-node here?
+    #   prisma's seed config (`prisma.seed` in package.json) calls
+    #   `ts-node ...`. Both `runner` AND `build` stages of the
+    #   Dockerfile prune dev-dependencies (build stage's last step is
+    #   `npm prune --omit=dev`), so ts-node + tsconfig-paths + typescript
+    #   are absent at runtime. We install them on the fly here — adds
+    #   ~30 s to first boot but the seed actually runs and the demo
+    #   user is created. Subsequent boots install nothing because the
+    #   seed is idempotent and we skip it once users.count > 0.
+    # Plain-Node bootstrap (no ts-node, no workspace tsconfig) — see
+    # scripts/local-bootstrap.js. Idempotent + safe to re-run on every
+    # boot. Creates the Acme tenant + 6 system roles + admin user with
+    # password `Demo123!` so the user can log in immediately.
+    command: >
+      sh -c "
+      set -e ;
+      echo '[api] applying migrations...' ;
+      npx prisma migrate deploy ;
+      echo '[api] running local bootstrap (creates admin@acme-corp.com)...' ;
+      node scripts/local-bootstrap.js || echo '[api] WARN bootstrap errored, see above; continuing to boot' ;
+      echo '[api] starting server on :3001' ;
+      exec node dist/main.js
+      "
+
+  # ────────────────────────────────────────────────────────────────
+  # Web (Next.js) — built from the current working tree
+  # ────────────────────────────────────────────────────────────────
+  web:
+    container_name: grc-web-local
+    build:
+      # Build from repo root because the workspace-aware Dockerfile
+      # (T4 fix for staging deploy) copies other workspace package.json
+      # files at install time. Old './apps/web' context would 404 on
+      # `apps/web/...` paths inside the Dockerfile.
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # Baked into the static build — Next.js inlines NEXT_PUBLIC_*
+        # at build time, not runtime. Hitting localhost:3001 means the
+        # browser (running on your host) talks to the API container via
+        # the published port.
+        NEXT_PUBLIC_API_URL: "http://localhost:3001/api/v1"
+        NEXT_PUBLIC_API_BASE_URL: "http://localhost:3001"
+        NEXT_PUBLIC_APP_NAME: "Secureline GRC (Local)"
+        NEXT_PUBLIC_DEMO_MODE: "false"
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # Server-side calls from Next.js → API stay inside the docker
+      # network and use the service name. Browser still uses
+      # localhost:3001 above.
+      INTERNAL_API_URL: "http://api:3001/api/v1"
+
+      # JWT_SECRET is also needed at the edge middleware so the web
+      # can verify the access cookie before letting the user hit
+      # /admin/*. Same value as the API or the JWT verify will fail.
+      JWT_SECRET: "local-only-jwt-secret-32-chars-minimum-not-for-production"
+      JWT_AUDIENCE: secureline-grc-web
+
+    networks: [grc-local]
+    # Same node-based check — Next.js standalone runner image has node
+    # but not wget/curl. The healthcheck just verifies the HTTP server
+    # is bound to port 3000.
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - >-
+          node -e "require('http').get('http://localhost:3000',
+          r => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s

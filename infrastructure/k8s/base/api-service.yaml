@@ -1,0 +1,46 @@
+# =============================================================================
+# Secureline GRC — API Service
+# =============================================================================
+# ClusterIP service — internal only, accessed via the Ingress controller.
+# External traffic path: Internet → AWS ALB/NLB → Ingress → Service → Pods
+#
+# Port naming convention:
+#   'http' on 3001 — matched by the Ingress backend port name
+#
+# Why ClusterIP (not NodePort/LoadBalancer)?
+#   - Ingress controller (NGINX) is the single entry point for HTTP/HTTPS
+#   - NodePort exposes every node IP which widens the attack surface
+#   - LoadBalancer creates one cloud LB per service (expensive at scale)
+#   - ClusterIP + one shared Ingress is the correct production pattern
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: grc-api
+  namespace: grc
+  labels:
+    app.kubernetes.io/name: grc-api
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: secureline-grc
+    app.kubernetes.io/managed-by: kustomize
+  annotations:
+    # Prometheus ServiceMonitor discovery — scrape this service's metrics port
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9464"
+    prometheus.io/path: "/metrics"
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: grc-api
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 80         # Service port exposed inside the cluster
+      targetPort: 3001  # Container port on the API pod
+      protocol: TCP
+    - name: metrics
+      port: 9464
+      targetPort: 9464
+      protocol: TCP
+  # SessionAffinity: None — allow round-robin load balancing across all pods
+  sessionAffinity: None

@@ -1,0 +1,157 @@
+# =============================================================================
+# Secureline GRC Platform — NestJS API Dockerfile
+# =============================================================================
+# Multi-stage build produces a minimal production image:
+#   Stage 1 (deps)   — install ALL dependencies including devDeps for build
+#   Stage 2 (build)  — compile TypeScript and generate Prisma client
+#   Stage 3 (runner) — copy only dist/ and prod node_modules; no build tools
+#
+# Why npm (and not pnpm)?
+#   apps/api/package.json is self-contained (no `workspace:*` deps), and
+#   `apps/api/package-lock.json` is the tracked lockfile in git. Running
+#   this Dockerfile in CI must succeed from a clean checkout — using npm
+#   matches the tracked state exactly. If we ever migrate the monorepo to
+#   pnpm for real, commit the root pnpm-lock.yaml + apps/api/pnpm-lock.yaml
+#   first, then switch this Dockerfile back.
+#
+# Build context:
+#   Railway's service root is set to `apps/api` (see railway.toml), so
+#   the Dockerfile sees `apps/api/*` as the root of its build context.
+#   All COPY paths here are therefore relative to `apps/api/`.
+#
+# Security hardening:
+#   - Non-root user (uid=1001) — principle of least privilege
+#   - No shell in final image (alpine is minimal)
+#   - Read-only filesystem compatible (writes confined to /tmp)
+#   - Secrets via environment variables, never baked into image
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Base image — pin to a specific minor for reproducible builds.
+# Upgrade deliberately after testing, not on every CI run.
+# ---------------------------------------------------------------------------
+ARG NODE_VERSION=20-alpine3.19
+
+# =============================================================================
+# Stage 1: deps — install ALL node_modules (including devDependencies)
+# =============================================================================
+FROM node:${NODE_VERSION} AS deps
+
+# Install OS-level build tools needed by native addons (bcrypt, oracledb, etc.)
+# Keep in deps stage — not carried into final runner image.
+RUN apk add --no-cache \
+    python3 \
+    make \
+    g++ \
+    libc6-compat \
+    openssl
+
+WORKDIR /app
+
+# Copy dependency manifests first — Docker layer cache means `npm ci`
+# only re-runs when package.json or lockfile changes, not on every code edit.
+COPY package.json package-lock.json ./
+COPY prisma ./prisma/
+
+# npm ci: reproducible install from lockfile; fails if lockfile is out of date.
+# --no-audit/--no-fund: shave a few seconds off CI by skipping network calls
+# unrelated to the build.
+RUN npm ci --no-audit --no-fund
+
+# =============================================================================
+# Stage 2: build — compile TypeScript, generate Prisma client
+# =============================================================================
+FROM node:${NODE_VERSION} AS build
+
+# OpenSSL is a runtime requirement for the Prisma query engine on alpine;
+# prisma generate also needs it.
+RUN apk add --no-cache openssl libc6-compat
+
+WORKDIR /app
+
+# Pull in node_modules from the deps stage so we don't re-install.
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/prisma ./prisma
+
+# Copy the rest of the source. .dockerignore keeps dist/, node_modules/,
+# coverage/, .git, and env files out of the context.
+COPY . .
+
+# Generate the Prisma client against the schema in ./prisma.
+RUN npx prisma generate
+
+# Compile TypeScript to dist/ using the nest build script.
+# Bump the V8 old-space heap to 4 GB — the default (~2 GB inside a
+# container) is not enough for `tsc`/`nest build` over this codebase
+# and OOMs with "Ineffective mark-compacts near heap limit".
+RUN NODE_OPTIONS=--max-old-space-size=4096 npm run build
+
+# Prune devDependencies so the runner stage gets only production modules.
+# `npm prune --production` is lock-aware and keeps @prisma/client (which is
+# a runtime dep), even though prisma itself is a dev dep — that's fine
+# because prisma CLI is only needed for `migrate deploy`, which runs via
+# `npx prisma` (fetched on-demand) in the start command.
+RUN npm prune --omit=dev
+
+# =============================================================================
+# Stage 3: runner — lean production image
+# =============================================================================
+FROM node:${NODE_VERSION} AS runner
+
+# Runtime OS dependencies only — no compilers.
+# - dumb-init: PID 1 that forwards signals and reaps zombies
+# - curl:     used by Railway's health check probe
+# - openssl:  required by Prisma query engine at runtime on alpine
+# - tzdata:   ensures UTC/zone conversions work correctly
+RUN apk add --no-cache \
+    dumb-init \
+    curl \
+    openssl \
+    libc6-compat \
+    tzdata
+
+# Always run the backend in UTC — the UI handles timezone display.
+ENV TZ=UTC \
+    NODE_ENV=production \
+    PORT=3001
+
+WORKDIR /app
+
+# Non-root user. UID/GID 1001 avoids conflict with the default `node` user
+# (1000) some hosts pre-create.
+RUN addgroup --system --gid 1001 appgroup && \
+    adduser  --system --uid 1001 --ingroup appgroup --no-create-home appuser
+
+# Copy only what's needed to run the app.
+COPY --from=build --chown=appuser:appgroup /app/dist          ./dist
+COPY --from=build --chown=appuser:appgroup /app/node_modules  ./node_modules
+COPY --from=build --chown=appuser:appgroup /app/prisma        ./prisma
+COPY --from=build --chown=appuser:appgroup /app/package.json  ./package.json
+COPY --from=build --chown=appuser:appgroup /app/package-lock.json ./package-lock.json
+
+# Ensure the app user owns the working directory.
+RUN chown -R appuser:appgroup /app
+
+USER appuser
+
+# Expose the NestJS HTTP port — 3001 avoids collision with Next.js (3000)
+# on developer machines.
+EXPOSE 3001
+
+# dumb-init as PID 1 ensures proper signal forwarding (SIGTERM → graceful
+# shutdown) and reaps zombie processes that can accumulate with child
+# process spawning (nodemailer, prisma migrate, etc).
+ENTRYPOINT ["/usr/bin/dumb-init", "--"]
+
+# The Railway start command (see railway.toml) runs `prisma migrate deploy`
+# before `node dist/main.js`, so we keep CMD as just the server. This also
+# means local `docker run` won't try to migrate against an unconfigured DB.
+CMD ["node", "dist/main.js"]
+
+# ---------------------------------------------------------------------------
+# Build-time metadata labels (OCI spec)
+# ---------------------------------------------------------------------------
+LABEL org.opencontainers.image.title="secureline-grc-api" \
+      org.opencontainers.image.description="Secureline GRC Platform — NestJS API" \
+      org.opencontainers.image.vendor="Secureline" \
+      org.opencontainers.image.source="https://github.com/secureline/grc"

@@ -1,0 +1,115 @@
+# =============================================================================
+# .dockerignore — apps/api
+# =============================================================================
+# Docker reads .dockerignore from the build-context root, which for this
+# service is `apps/api/` (Railway service root). The sibling file at
+# infrastructure/docker/.dockerignore is kept as a reference for any future
+# monorepo-root build context, but is NOT read by the current Railway
+# pipeline.
+#
+# Rule: when in doubt, exclude. Keeping the context lean speeds up every
+# build and eliminates the accidental-secret-in-image class of bugs.
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Version control
+# ---------------------------------------------------------------------------
+.git
+.gitignore
+.gitattributes
+.github
+
+# ---------------------------------------------------------------------------
+# Node.js
+# ---------------------------------------------------------------------------
+node_modules
+**/node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store
+.npm
+.yarn
+
+# ---------------------------------------------------------------------------
+# Build outputs (regenerated inside Docker)
+# ---------------------------------------------------------------------------
+dist
+build
+.next
+out
+.turbo
+*.tsbuildinfo
+
+# ---------------------------------------------------------------------------
+# Test & coverage artifacts — not needed at runtime, bloat the image
+# ---------------------------------------------------------------------------
+coverage
+.nyc_output
+**/*.test.ts
+**/*.spec.ts
+__tests__
+__mocks__
+jest.config.*
+vitest.config.*
+test/
+
+# ---------------------------------------------------------------------------
+# Dev & IDE files
+# ---------------------------------------------------------------------------
+.vscode
+.idea
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+*.iml
+
+# ---------------------------------------------------------------------------
+# Environment files — NEVER bake secrets into images. Example files are
+# fine; real `.env` and variants must stay out.
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+
+# ---------------------------------------------------------------------------
+# Documentation
+# ---------------------------------------------------------------------------
+docs
+*.md
+!README.md
+CHANGELOG*
+LICENSE*
+
+# ---------------------------------------------------------------------------
+# Monitoring & profiling artifacts
+# ---------------------------------------------------------------------------
+*.cpuprofile
+*.heapdump
+*.trace
+
+# ---------------------------------------------------------------------------
+# Temporary files
+# ---------------------------------------------------------------------------
+tmp/
+temp/
+*.tmp
+*.log
+logs/
+
+# ---------------------------------------------------------------------------
+# Prisma migration files MUST be included — override the `tmp/` blanket
+# above and any glob matching we haven't thought of. `schema.prisma` is
+# the single source of truth for Prisma Client generation.
+# ---------------------------------------------------------------------------
+!prisma/migrations
+!prisma/schema.prisma

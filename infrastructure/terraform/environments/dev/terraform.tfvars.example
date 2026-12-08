@@ -1,0 +1,73 @@
+# =============================================================================
+# Secureline GRC — Dev terraform.tfvars example
+# =============================================================================
+# Copy this file to terraform.tfvars and fill in the required values.
+# terraform.tfvars is gitignored — never commit actual credentials.
+#
+# Usage:
+#   cp terraform.tfvars.example terraform.tfvars
+#   # edit terraform.tfvars with your values
+#   terraform init
+#   terraform plan
+#   terraform apply
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Required — no defaults, must be set
+# ---------------------------------------------------------------------------
+db_password = "CHANGE_ME_USE_STRONG_PASSWORD_MIN_16_CHARS"
+
+# ---------------------------------------------------------------------------
+# Global
+# ---------------------------------------------------------------------------
+aws_region  = "us-east-1"
+environment = "dev"
+project     = "secureline-grc"
+
+# ---------------------------------------------------------------------------
+# VPC
+# ---------------------------------------------------------------------------
+vpc_cidr             = "10.0.0.0/16"
+public_subnet_cidrs  = ["10.0.1.0/24", "10.0.2.0/24", "10.0.3.0/24"]
+private_subnet_cidrs = ["10.0.11.0/24", "10.0.12.0/24", "10.0.13.0/24"]
+
+# ---------------------------------------------------------------------------
+# RDS
+# ---------------------------------------------------------------------------
+db_name                   = "grc"
+db_username               = "grc_admin"
+rds_instance_class        = "db.t3.medium"
+rds_allocated_storage     = 20
+rds_max_allocated_storage = 100
+rds_multi_az              = false
+rds_deletion_protection   = false
+rds_backup_retention_days = 7
+
+# ---------------------------------------------------------------------------
+# Redis
+# ---------------------------------------------------------------------------
+redis_node_type      = "cache.t3.micro"
+redis_num_cache_nodes = 1
+
+# ---------------------------------------------------------------------------
+# S3
+# ---------------------------------------------------------------------------
+s3_lifecycle_transition_days = 90
+s3_lifecycle_expiry_days     = 365
+s3_cors_allowed_origins      = ["http://localhost:3000"]
+
+# ---------------------------------------------------------------------------
+# EKS
+# ---------------------------------------------------------------------------
+eks_cluster_version      = "1.29"
+eks_node_instance_types  = ["t3.large"]
+eks_node_desired_size    = 2
+eks_node_min_size        = 1
+eks_node_max_size        = 5
+
+# ---------------------------------------------------------------------------
+# OpenSearch
+# ---------------------------------------------------------------------------
+opensearch_instance_type   = "t3.small.search"
+opensearch_instance_count  = 1
+opensearch_ebs_volume_size = 20

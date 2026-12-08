@@ -1,0 +1,33 @@
+{
+  "name": "@grc/worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Temporal workflow worker for the GRC platform",
+  "scripts": {
+    "dev": "ts-node --project tsconfig.json src/index.ts",
+    "build": "tsc --project tsconfig.json",
+    "start": "node dist/index.js",
+    "lint": "eslint src --ext .ts",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@temporalio/worker": "^1.11.0",
+    "@temporalio/workflow": "^1.11.0",
+    "@temporalio/activity": "^1.11.0",
+    "@temporalio/client": "^1.11.0",
+    "@prisma/client": "^5.22.0",
+    "@aws-sdk/client-s3": "^3.716.0",
+    "@aws-sdk/s3-request-presigner": "^3.716.0",
+    "@grc/types": "*",
+    "@grc/utils": "*",
+    "ioredis": "^5.4.0",
+    "nodemailer": "^6.9.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/nodemailer": "^6.4.0",
+    "typescript": "^5.7.0",
+    "ts-node": "^10.9.0"
+  }
+}

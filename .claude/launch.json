@@ -1,0 +1,39 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "GRC Web (Next.js)",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["next", "dev"],
+      "autoPort": true,
+      "cwd": "apps/web"
+    },
+    {
+      "name": "GRC API (NestJS)",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["ts-node", "-r", "tsconfig-paths/register", "src/main.ts"],
+      "port": 3001,
+      "cwd": "apps/api"
+    },
+    {
+      "name": "GRC Worker (Temporal)",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["ts-node", "--project", "tsconfig.json", "src/index.ts"],
+      "port": 7233,
+      "cwd": "apps/worker"
+    },
+    {
+      "name": "Prisma Studio",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["prisma", "studio", "--url", "postgresql://postgres:postgres@localhost:5432/grc"],
+      "port": 5555,
+      "cwd": "apps/api"
+    },
+    {
+      "name": "Infrastructure (Docker Compose)",
+      "runtimeExecutable": "docker",
+      "runtimeArgs": ["compose", "-f", "infrastructure/docker/docker-compose.yml", "up"],
+      "port": 5432
+    }
+  ]
+}

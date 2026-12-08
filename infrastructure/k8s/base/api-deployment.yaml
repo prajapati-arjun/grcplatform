@@ -1,0 +1,312 @@
+# =============================================================================
+# Secureline GRC — API Deployment (NestJS)
+# =============================================================================
+# Key design decisions:
+#
+# Replicas:
+#   - 2 replicas by default for HA; Cluster Autoscaler + HPA manage scale-out
+#   - Spread across AZs via topologySpreadConstraints
+#
+# Resource limits:
+#   - requests: used for scheduling decisions by kube-scheduler
+#   - limits:   caps CPU burst; memory limit triggers OOM kill if exceeded
+#   - Tuned for a 2-core / 4GB t3.large node with multiple co-located pods
+#
+# Security context:
+#   - Non-root user (UID 1001) matching the Dockerfile
+#   - Read-only root filesystem + explicit tmpdir volume
+#   - No privilege escalation allowed
+#   - Seccomp RuntimeDefault — restricts syscall surface
+#   - Drop all Linux capabilities
+#
+# Probes:
+#   - startupProbe:   gives 90s for Prisma migrations + NestJS boot
+#   - livenessProbe:  restarts pod if /health/live fails 3 times
+#   - readinessProbe: removes pod from Service endpoints until healthy
+#
+# ConfigMap + Secret injection:
+#   - Non-sensitive config from grc-config ConfigMap
+#   - Sensitive values (passwords, keys) from grc-api-secret Secret
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grc-api
+  namespace: grc
+  labels:
+    app.kubernetes.io/name: grc-api
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: secureline-grc
+    app.kubernetes.io/managed-by: kustomize
+  annotations:
+    # Kustomize image transformer updates this tag on each deploy
+    deployment.kubernetes.io/revision: "1"
+spec:
+  replicas: 2
+  # Zero-downtime rolling update:
+  #   maxSurge=1         → briefly run 3 pods during update
+  #   maxUnavailable=0   → never take a pod offline before the new one is ready
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: grc-api
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: grc-api
+        app.kubernetes.io/component: api
+        app.kubernetes.io/part-of: secureline-grc
+        app.kubernetes.io/version: "1.0.0"
+      annotations:
+        # Force pod restart when configmap/secret content changes
+        checksum/config: "placeholder"
+        checksum/secret: "placeholder"
+        # Prometheus scraping
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "3001"
+        prometheus.io/path: "/api/v1/metrics"
+    spec:
+      serviceAccountName: grc-api
+      automountServiceAccountToken: false   # Disabled unless IRSA is needed
+
+      # ---------------------------------------------------------------------------
+      # Security: Seccomp profile — reduces kernel attack surface
+      # ---------------------------------------------------------------------------
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+
+      # ---------------------------------------------------------------------------
+      # Spread pods across AZs and nodes for HA
+      # ---------------------------------------------------------------------------
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: grc-api
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: grc-api
+
+      # ---------------------------------------------------------------------------
+      # Init container: run Prisma migrations before starting the API
+      # Decoupled from the main container so migrations run exactly once per
+      # deploy, not once per replica.
+      # ---------------------------------------------------------------------------
+      initContainers:
+        - name: migrate
+          image: secureline/grc-api:latest   # Updated by Kustomize image transformer
+          imagePullPolicy: Always
+          command: ["node", "node_modules/.bin/prisma", "migrate", "deploy"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: grc-api-secret
+                  key: DATABASE_URL
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1001
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+      containers:
+        - name: api
+          image: secureline/grc-api:latest   # Updated by Kustomize image transformer
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 3001
+              protocol: TCP
+            - name: metrics
+              containerPort: 9464    # Prometheus metrics (OpenTelemetry exporter)
+              protocol: TCP
+
+          # ---------------------------------------------------------------------------
+          # Environment — non-sensitive values from ConfigMap
+          # ---------------------------------------------------------------------------
+          envFrom:
+            - configMapRef:
+                name: grc-config
+
+          # ---------------------------------------------------------------------------
+          # Environment — sensitive values from Secrets
+          # ---------------------------------------------------------------------------
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: grc-api-secret
+                  key: DATABASE_URL
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: grc-api-secret
+                  key: REDIS_URL
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: grc-api-secret
+                  key: JWT_SECRET
+            - name: JWT_REFRESH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: grc-api-secret
+                  key: JWT_REFRESH_SECRET
+            - name: KEYCLOAK_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: grc-api-secret
+                  key: KEYCLOAK_CLIENT_SECRET
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: grc-api-secret
+                  key: AWS_ACCESS_KEY_ID
+                  optional: true   # Not needed if using IRSA
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: grc-api-secret
+                  key: AWS_SECRET_ACCESS_KEY
+                  optional: true
+
+          # ---------------------------------------------------------------------------
+          # Probes
+          # ---------------------------------------------------------------------------
+          startupProbe:
+            # Allow up to 90s for the app to fully start (migrations included)
+            httpGet:
+              path: /api/v1/health/ready
+              port: http
+            failureThreshold: 18
+            periodSeconds: 5
+            timeoutSeconds: 3
+
+          livenessProbe:
+            # Restarts the pod if it becomes unresponsive
+            httpGet:
+              path: /api/v1/health/live
+              port: http
+            initialDelaySeconds: 0
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+            successThreshold: 1
+
+          readinessProbe:
+            # Removes pod from service endpoints until it can accept traffic
+            # Checks DB + Redis connectivity in addition to HTTP
+            httpGet:
+              path: /api/v1/health/ready
+              port: http
+            initialDelaySeconds: 0
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+            successThreshold: 1
+
+          # ---------------------------------------------------------------------------
+          # Resource limits
+          # ---------------------------------------------------------------------------
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+
+          # ---------------------------------------------------------------------------
+          # Security context
+          # ---------------------------------------------------------------------------
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            capabilities:
+              drop: ["ALL"]
+
+          # ---------------------------------------------------------------------------
+          # Volume mounts
+          # ---------------------------------------------------------------------------
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp           # NestJS needs /tmp for temp file operations
+            - name: uploads-staging
+              mountPath: /app/uploads   # Staging area before S3 upload
+
+          # ---------------------------------------------------------------------------
+          # Graceful shutdown: SIGTERM → drain in-flight requests → exit
+          # ---------------------------------------------------------------------------
+          lifecycle:
+            preStop:
+              exec:
+                # Give 15s for in-flight requests to complete before SIGTERM
+                command: ["/bin/sh", "-c", "sleep 15"]
+
+        # ---------------------------------------------------------------------------
+        # Sidecar: OpenTelemetry Collector (optional — remove if using ADOT)
+        # Collects traces, metrics, and logs; forwards to backends.
+        # ---------------------------------------------------------------------------
+        # - name: otel-collector
+        #   image: otel/opentelemetry-collector-contrib:latest
+        #   ...
+
+      # ---------------------------------------------------------------------------
+      # Volumes
+      # ---------------------------------------------------------------------------
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 100Mi
+        - name: uploads-staging
+          emptyDir:
+            sizeLimit: 500Mi
+
+      # Graceful termination — 30s default; increase if requests can take longer
+      terminationGracePeriodSeconds: 60
+
+      # Image pull secret (if using private registry)
+      # imagePullSecrets:
+      #   - name: registry-credentials
+
+      # Node affinity — prefer nodes not running critical system workloads
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: grc-api
+                topologyKey: kubernetes.io/hostname

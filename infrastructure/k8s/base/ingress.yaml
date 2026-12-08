@@ -1,0 +1,138 @@
+# =============================================================================
+# Secureline GRC — NGINX Ingress
+# =============================================================================
+# Routes external traffic to the appropriate backend services:
+#
+#   grc.secureline.io          → grc-web service (Next.js)
+#   api.grc.secureline.io      → grc-api service (NestJS)
+#
+# TLS:
+#   - cert-manager (ClusterIssuer: letsencrypt-prod) provisions and renews
+#     TLS certificates automatically via Let's Encrypt ACME HTTP-01 challenge
+#   - TLS secret is managed by cert-manager and auto-rotated before expiry
+#
+# Security annotations:
+#   - ssl-redirect: force HTTPS for all HTTP requests
+#   - HSTS: tell browsers to always use HTTPS (1 year, includeSubDomains)
+#   - Rate limiting: 200 req/s per IP — adjust for API endpoints as needed
+#   - Proxy buffers: tuned for Next.js SSR response sizes
+#   - client-max-body-size: 100m — allows evidence file uploads up to 100MB
+#
+# WebSocket support:
+#   - Required for real-time notifications on the API path (/api/v1/events)
+#   - proxy-read-timeout extended for long-lived SSE/WebSocket connections
+# =============================================================================
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grc-ingress
+  namespace: grc
+  labels:
+    app.kubernetes.io/name: grc-ingress
+    app.kubernetes.io/part-of: secureline-grc
+    app.kubernetes.io/managed-by: kustomize
+  annotations:
+    # Ingress class
+    kubernetes.io/ingress.class: nginx
+
+    # TLS certificate provisioning via cert-manager
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    cert-manager.io/acme-challenge-type: http01
+
+    # ---------------------------------------------------------------------------
+    # Security headers
+    # ---------------------------------------------------------------------------
+    # Force HTTPS — redirect all HTTP requests to HTTPS
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+
+    # HSTS — browsers will always use HTTPS for 1 year
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "Strict-Transport-Security: max-age=31536000; includeSubDomains; preload";
+      more_set_headers "X-Content-Type-Options: nosniff";
+      more_set_headers "X-Frame-Options: DENY";
+      more_set_headers "X-XSS-Protection: 1; mode=block";
+      more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
+      more_set_headers "Permissions-Policy: camera=(), microphone=(), geolocation=()";
+
+    # ---------------------------------------------------------------------------
+    # Rate limiting — protect API from abuse
+    # ---------------------------------------------------------------------------
+    nginx.ingress.kubernetes.io/limit-rps: "200"
+    nginx.ingress.kubernetes.io/limit-connections: "50"
+
+    # ---------------------------------------------------------------------------
+    # Timeouts
+    # ---------------------------------------------------------------------------
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "10"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    # Extended read timeout for SSE / WebSocket connections
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+
+    # ---------------------------------------------------------------------------
+    # Upload size — evidence files can be up to 100MB
+    # ---------------------------------------------------------------------------
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+
+    # ---------------------------------------------------------------------------
+    # Proxy buffering — disable for SSE/streaming responses
+    # ---------------------------------------------------------------------------
+    nginx.ingress.kubernetes.io/proxy-buffering: "on"
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
+
+    # ---------------------------------------------------------------------------
+    # WebSocket upgrade — for real-time notification SSE connections
+    # ---------------------------------------------------------------------------
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+
+    # ---------------------------------------------------------------------------
+    # CORS — handled by the NestJS API; disable NGINX-level CORS
+    # to avoid double-header issues
+    # ---------------------------------------------------------------------------
+    nginx.ingress.kubernetes.io/enable-cors: "false"
+
+spec:
+  ingressClassName: nginx
+
+  # ---------------------------------------------------------------------------
+  # TLS configuration — cert-manager creates the Secret automatically
+  # ---------------------------------------------------------------------------
+  tls:
+    - hosts:
+        - grc.secureline.io
+      secretName: grc-web-tls
+    - hosts:
+        - api.grc.secureline.io
+      secretName: grc-api-tls
+
+  # ---------------------------------------------------------------------------
+  # Routing rules
+  # ---------------------------------------------------------------------------
+  rules:
+    # ------------------------------------------------------------------
+    # Web app — all paths to grc-web (Next.js handles its own routing)
+    # ------------------------------------------------------------------
+    - host: grc.secureline.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: grc-web
+                port:
+                  name: http
+
+    # ------------------------------------------------------------------
+    # API — all /api/ paths to grc-api (NestJS)
+    # ------------------------------------------------------------------
+    - host: api.grc.secureline.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: grc-api
+                port:
+                  name: http

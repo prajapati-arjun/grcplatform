@@ -1,0 +1,105 @@
+# =============================================================================
+# Secureline GRC — Kustomize Base Configuration
+# =============================================================================
+# This is the base layer. Environment-specific overlays (dev, staging, prod)
+# inherit from this base and patch what differs (replicas, image tags, resource
+# limits, environment-specific config).
+#
+# Directory layout:
+#   infrastructure/k8s/
+#   ├── base/              ← this file
+#   │   ├── kustomization.yaml
+#   │   ├── namespace.yaml
+#   │   ├── configmap.yaml
+#   │   ├── api-deployment.yaml
+#   │   ├── api-service.yaml
+#   │   ├── web-deployment.yaml
+#   │   ├── web-service.yaml
+#   │   └── ingress.yaml
+#   └── overlays/
+#       ├── dev/
+#       │   └── kustomization.yaml  (patches base for dev)
+#       ├── staging/
+#       └── prod/
+#
+# Usage:
+#   # Preview rendered manifests:
+#   kubectl kustomize infrastructure/k8s/base
+#
+#   # Apply to cluster:
+#   kubectl apply -k infrastructure/k8s/base
+#
+#   # Apply a specific overlay:
+#   kubectl apply -k infrastructure/k8s/overlays/prod
+# =============================================================================
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# ---------------------------------------------------------------------------
+# Namespace — all resources will be created in the 'grc' namespace
+# ---------------------------------------------------------------------------
+namespace: grc
+
+# ---------------------------------------------------------------------------
+# Common labels — applied to ALL resources managed by this Kustomization.
+# Useful for bulk operations: kubectl get all -l app.kubernetes.io/part-of=secureline-grc
+# ---------------------------------------------------------------------------
+commonLabels:
+  app.kubernetes.io/part-of: secureline-grc
+  app.kubernetes.io/managed-by: kustomize
+
+# ---------------------------------------------------------------------------
+# Common annotations
+# ---------------------------------------------------------------------------
+commonAnnotations:
+  managed-by: kustomize
+  team: platform
+
+# ---------------------------------------------------------------------------
+# Resources — list of manifest files to include
+# ---------------------------------------------------------------------------
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - api-deployment.yaml
+  - api-service.yaml
+  - web-deployment.yaml
+  - web-service.yaml
+  - ingress.yaml
+
+# ---------------------------------------------------------------------------
+# Images — overlays can patch these to pin specific tags per environment.
+# The base uses 'latest' as a placeholder; overlays pin to a specific SHA.
+#
+# Example overlay patch:
+#   images:
+#     - name: secureline/grc-api
+#       newTag: sha256:abc123...
+# ---------------------------------------------------------------------------
+images:
+  - name: secureline/grc-api
+    newName: secureline/grc-api
+    newTag: latest
+  - name: secureline/grc-web
+    newName: secureline/grc-web
+    newTag: latest
+
+# ---------------------------------------------------------------------------
+# Config generator — creates a ConfigMap from the inline data above.
+# Kustomize appends a content hash to the name so deployments roll
+# automatically when config changes (prevents stale-config bugs).
+# ---------------------------------------------------------------------------
+# configMapGenerator:
+#   - name: grc-env-config
+#     envs:
+#       - .env.config
+
+# ---------------------------------------------------------------------------
+# Replicas — base defaults (overridden in prod overlay)
+# ---------------------------------------------------------------------------
+replicas:
+  - name: grc-api
+    count: 2
+  - name: grc-web
+    count: 2

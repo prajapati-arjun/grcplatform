@@ -1,0 +1,175 @@
+# =============================================================================
+# Secureline GRC — Web Deployment (Next.js)
+# =============================================================================
+# Serves the Next.js frontend using the standalone output server (server.js).
+# The API is called server-side (SSR) and client-side from the browser, so
+# the web pod needs network access to the API service inside the cluster.
+#
+# Key differences from the API deployment:
+#   - No init container (no migrations)
+#   - Smaller resource limits (Next.js standalone is leaner than NestJS)
+#   - NEXT_PUBLIC_* vars must be set at BUILD time via Docker build args;
+#     any vars here at runtime only affect SSR, not the browser bundle
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grc-web
+  namespace: grc
+  labels:
+    app.kubernetes.io/name: grc-web
+    app.kubernetes.io/component: web
+    app.kubernetes.io/part-of: secureline-grc
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: grc-web
+      app.kubernetes.io/component: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: grc-web
+        app.kubernetes.io/component: web
+        app.kubernetes.io/part-of: secureline-grc
+        app.kubernetes.io/version: "1.0.0"
+      annotations:
+        checksum/config: "placeholder"
+    spec:
+      serviceAccountName: grc-web
+      automountServiceAccountToken: false
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: grc-web
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: grc-web
+
+      containers:
+        - name: web
+          image: secureline/grc-web:latest   # Updated by Kustomize image transformer
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+
+          envFrom:
+            - configMapRef:
+                name: grc-config
+
+          env:
+            - name: PORT
+              value: "3000"
+            - name: HOSTNAME
+              value: "0.0.0.0"
+            # Runtime URL — used for SSR fetch calls within the cluster
+            - name: API_INTERNAL_URL
+              value: "http://grc-api.grc.svc.cluster.local"
+            # NextAuth secret (if using NextAuth for session management)
+            - name: NEXTAUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: grc-web-secret
+                  key: NEXTAUTH_SECRET
+            - name: NEXTAUTH_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: grc-config
+                  key: NEXT_PUBLIC_API_URL
+                  optional: true
+
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            failureThreshold: 12
+            periodSeconds: 5
+            timeoutSeconds: 3
+
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            capabilities:
+              drop: ["ALL"]
+
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: nextjs-cache
+              mountPath: /app/.next/cache   # Next.js ISR + image cache
+
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 10"]
+
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 50Mi
+        - name: nextjs-cache
+          emptyDir:
+            sizeLimit: 200Mi
+
+      terminationGracePeriodSeconds: 30
+
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: grc-web
+                topologyKey: kubernetes.io/hostname

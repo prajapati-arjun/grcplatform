@@ -1,0 +1,116 @@
+# =============================================================================
+# Secureline GRC — Application ConfigMap
+# =============================================================================
+# Non-sensitive configuration injected as environment variables into API and
+# web pods. Sensitive values (DB passwords, JWT secrets, API keys) must NEVER
+# be placed here — use Kubernetes Secrets or an external secrets manager
+# (AWS Secrets Manager via External Secrets Operator).
+# =============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grc-config
+  namespace: grc
+  labels:
+    app.kubernetes.io/name: grc
+    app.kubernetes.io/component: config
+    app.kubernetes.io/managed-by: kustomize
+data:
+  # ---------------------------------------------------------------------------
+  # Application
+  # ---------------------------------------------------------------------------
+  NODE_ENV: "production"
+  LOG_LEVEL: "info"
+  LOG_FORMAT: "json"                    # Structured JSON for CloudWatch / Loki
+
+  # ---------------------------------------------------------------------------
+  # API server
+  # ---------------------------------------------------------------------------
+  API_PORT: "3001"
+  API_PREFIX: "/api/v1"
+  API_CORS_ORIGINS: "https://grc.secureline.io"
+  API_RATE_LIMIT_WINDOW_MS: "60000"     # 1 minute window
+  API_RATE_LIMIT_MAX: "200"             # 200 requests per window per IP
+
+  # ---------------------------------------------------------------------------
+  # Web app
+  # ---------------------------------------------------------------------------
+  WEB_PORT: "3000"
+  NEXT_PUBLIC_API_URL: "https://api.grc.secureline.io/api/v1"
+  NEXT_PUBLIC_APP_NAME: "Secureline GRC"
+  NEXT_PUBLIC_APP_VERSION: "1.0.0"
+
+  # ---------------------------------------------------------------------------
+  # Database
+  # ---------------------------------------------------------------------------
+  DB_HOST: "postgres.grc.svc.cluster.local"
+  DB_PORT: "5432"
+  DB_NAME: "grc"
+  DB_SSL_MODE: "require"
+  DB_POOL_MIN: "2"
+  DB_POOL_MAX: "20"
+  DB_CONNECTION_TIMEOUT_MS: "30000"
+  DB_IDLE_TIMEOUT_MS: "600000"
+
+  # ---------------------------------------------------------------------------
+  # Redis
+  # ---------------------------------------------------------------------------
+  REDIS_HOST: "redis.grc.svc.cluster.local"
+  REDIS_PORT: "6379"
+  REDIS_TLS: "true"
+  REDIS_KEY_PREFIX: "grc:"
+  REDIS_CACHE_TTL_SECONDS: "300"        # 5 minute default cache TTL
+
+  # ---------------------------------------------------------------------------
+  # OpenSearch
+  # ---------------------------------------------------------------------------
+  OPENSEARCH_URL: "https://opensearch.grc.svc.cluster.local:9200"
+  OPENSEARCH_INDEX_PREFIX: "grc"
+  OPENSEARCH_MAX_RESULT_WINDOW: "10000"
+
+  # ---------------------------------------------------------------------------
+  # Object Storage (MinIO in dev / S3 in prod)
+  # ---------------------------------------------------------------------------
+  STORAGE_ENDPOINT: "https://s3.amazonaws.com"
+  STORAGE_REGION: "us-east-1"
+  STORAGE_BUCKET_EVIDENCE: "secureline-grc-evidence-dev"
+  STORAGE_PRESIGNED_URL_EXPIRY_SECONDS: "3600"
+
+  # ---------------------------------------------------------------------------
+  # Authentication (Keycloak)
+  # ---------------------------------------------------------------------------
+  KEYCLOAK_URL: "https://auth.grc.secureline.io"
+  KEYCLOAK_REALM: "grc"
+  KEYCLOAK_CLIENT_ID: "grc-api"
+  JWT_EXPIRY: "15m"
+  JWT_REFRESH_EXPIRY: "7d"
+
+  # ---------------------------------------------------------------------------
+  # OPA (Open Policy Agent)
+  # ---------------------------------------------------------------------------
+  OPA_URL: "http://opa.grc.svc.cluster.local:8181"
+  OPA_TIMEOUT_MS: "500"
+
+  # ---------------------------------------------------------------------------
+  # Temporal
+  # ---------------------------------------------------------------------------
+  TEMPORAL_ADDRESS: "temporal.grc.svc.cluster.local:7233"
+  TEMPORAL_NAMESPACE: "grc"
+  TEMPORAL_TASK_QUEUE: "grc-main"
+
+  # ---------------------------------------------------------------------------
+  # Email (MailHog in dev / SES in prod)
+  # ---------------------------------------------------------------------------
+  SMTP_HOST: "mailhog.grc.svc.cluster.local"
+  SMTP_PORT: "1025"
+  SMTP_SECURE: "false"
+  EMAIL_FROM: "noreply@secureline.io"
+  EMAIL_FROM_NAME: "Secureline GRC"
+
+  # ---------------------------------------------------------------------------
+  # Feature Flags
+  # ---------------------------------------------------------------------------
+  FEATURE_AI_CONTROLS: "false"
+  FEATURE_BULK_IMPORT: "true"
+  FEATURE_AUDIT_EXPORT_PDF: "true"
+  FEATURE_REAL_TIME_NOTIFICATIONS: "true"

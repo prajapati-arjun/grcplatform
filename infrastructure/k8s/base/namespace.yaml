@@ -1,0 +1,35 @@
+# =============================================================================
+# Secureline GRC — Kubernetes Namespace
+# =============================================================================
+# The 'grc' namespace isolates all GRC platform workloads from other tenants
+# or system workloads in the cluster.
+#
+# Labels follow Kubernetes recommended label conventions and are used by:
+#   - NetworkPolicies (restrict cross-namespace traffic)
+#   - PodSecurityAdmission (enforce restricted security profile)
+#   - Prometheus service discovery (scrape all pods in this namespace)
+#   - Cost allocation and chargeback tooling
+# =============================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: grc
+  labels:
+    # Kubernetes recommended labels
+    app.kubernetes.io/name: grc
+    app.kubernetes.io/managed-by: kustomize
+
+    # Pod Security Admission — enforce restricted profile in prod.
+    # 'warn' + 'audit' during migration; switch enforce once all pods comply.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+
+    # Prometheus service discovery
+    monitoring: enabled
+
+    # Environment tag — used by Kustomize overlays
+    environment: dev

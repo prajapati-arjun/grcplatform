@@ -1,0 +1,21 @@
+# Keep Vercel from ever uploading a stray pnpm lockfile — the
+# platform auto-detects package manager by lockfile presence and
+# any pnpm-lock.yaml here would override our npm-workspaces setup
+# in vercel.json (installCommand: `npm install --workspaces ...`).
+pnpm-lock.yaml
+yarn.lock
+
+# Back-end workspaces — Vercel only ships apps/web, but its
+# tarball upload still snapshots the repo. Skip heavy paths the
+# Next.js build never touches to shrink upload time.
+apps/api/dist/
+apps/api/node_modules/
+apps/api/prisma/migrations/**/*.sql.bak
+infrastructure/terraform/.terraform/
+infrastructure/terraform/*.tfstate*
+docs/
+.claude/
+.vscode/
+.git/
+*.log
+*.local

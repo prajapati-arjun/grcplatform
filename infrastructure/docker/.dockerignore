@@ -1,0 +1,133 @@
+# =============================================================================
+# .dockerignore — Secureline GRC Platform
+# =============================================================================
+# Keeps Docker build context lean:
+#   - Faster context transfer to Docker daemon
+#   - Prevents accidental inclusion of secrets, large binaries, or dev files
+#   - Reduces final image size
+#
+# Rule: when in doubt, exclude. Add back with negation patterns (!) if needed.
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Version control
+# ---------------------------------------------------------------------------
+.git
+.gitignore
+.gitattributes
+.github
+
+# ---------------------------------------------------------------------------
+# Node.js
+# ---------------------------------------------------------------------------
+node_modules
+**/node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store
+.npm
+.yarn
+
+# ---------------------------------------------------------------------------
+# Build outputs (will be generated inside Docker)
+# ---------------------------------------------------------------------------
+dist
+build
+.next
+out
+.turbo
+
+# ---------------------------------------------------------------------------
+# Test & coverage artifacts
+# ---------------------------------------------------------------------------
+coverage
+.nyc_output
+**/*.test.ts
+**/*.spec.ts
+**/*.test.tsx
+**/*.spec.tsx
+__tests__
+__mocks__
+jest.config.*
+vitest.config.*
+cypress
+playwright
+
+# ---------------------------------------------------------------------------
+# Development & IDE files
+# ---------------------------------------------------------------------------
+.vscode
+.idea
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+*.iml
+
+# ---------------------------------------------------------------------------
+# Environment files — NEVER bake secrets into images
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+secrets/
+
+# ---------------------------------------------------------------------------
+# Documentation
+# ---------------------------------------------------------------------------
+docs
+*.md
+!README.md
+CHANGELOG*
+LICENSE*
+
+# ---------------------------------------------------------------------------
+# Infrastructure files (not needed in application images)
+# ---------------------------------------------------------------------------
+infrastructure/
+terraform/
+k8s/
+helm/
+.terraform
+*.tfstate
+*.tfstate.backup
+*.tfvars
+!*.tfvars.example
+
+# ---------------------------------------------------------------------------
+# CI/CD
+# ---------------------------------------------------------------------------
+.circleci
+.travis.yml
+.gitlab-ci.yml
+Jenkinsfile
+.github
+
+# ---------------------------------------------------------------------------
+# Monitoring & profiling
+# ---------------------------------------------------------------------------
+*.cpuprofile
+*.heapdump
+*.trace
+
+# ---------------------------------------------------------------------------
+# Temporary files
+# ---------------------------------------------------------------------------
+tmp/
+temp/
+*.tmp
+*.log
+logs/
+
+# ---------------------------------------------------------------------------
+# Database migration files should be included for Prisma — override above
+# ---------------------------------------------------------------------------
+!prisma/migrations
+!prisma/schema.prisma

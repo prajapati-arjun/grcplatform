@@ -1,0 +1,20 @@
+{
+  "_comment": "Apply via SonarQube UI → Quality Gates → Create → name: 'Secureline-Default'. Values mirror SonarWay defaults with stricter coverage on new code.",
+  "name": "Secureline-Default",
+  "conditions": [
+    { "metric": "new_coverage",                "op": "LT", "error": "60" },
+    { "metric": "new_duplicated_lines_density","op": "GT", "error": "3"  },
+    { "metric": "new_violations",              "op": "GT", "error": "0"  },
+    { "metric": "new_security_hotspots_reviewed","op": "LT", "error": "100" },
+    { "metric": "new_maintainability_rating",  "op": "GT", "error": "1"  },
+    { "metric": "new_reliability_rating",      "op": "GT", "error": "1"  },
+    { "metric": "new_security_rating",         "op": "GT", "error": "1"  }
+  ],
+  "_documentation": [
+    "new_coverage < 60: new code must hit 60% coverage to pass",
+    "new_duplicated_lines_density > 3: <3% duplication on new code",
+    "new_violations > 0: zero new SonarQube issues introduced",
+    "new_security_hotspots_reviewed < 100: ALL new security hotspots must be reviewed",
+    "new_*_rating > 1: A rating only on new code (1=A, 2=B, 3=C...)"
+  ]
+}

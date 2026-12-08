@@ -1,0 +1,3316 @@
+// ============================================================
+// Secureline GRC — Prisma Schema
+// Provider: PostgreSQL
+// Conventions:
+//   - UUID primary keys everywhere
+//   - snake_case column/table names via @map / @@map
+//   - Multi-tenant: every business table carries tenant_id
+//   - Mutable tables: created_at, updated_at, deleted_at, version,
+//     created_by, updated_by
+// ============================================================
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgcrypto, pg_trgm, uuid_ossp(map: "uuid-ossp")]
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+  TRIAL
+  INACTIVE
+
+  @@map("tenant_status")
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  PENDING
+  LOCKED
+
+  @@map("user_status")
+}
+
+enum VerificationTokenKind {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+
+  @@map("verification_token_kind")
+}
+
+enum AutomationLevel {
+  MANUAL
+  SEMI_AUTOMATED
+  FULLY_AUTOMATED
+
+  @@map("automation_level")
+}
+
+enum ControlStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+  RETIRED
+  UNDER_REVIEW
+
+  @@map("control_status")
+}
+
+enum ControlTestStatus {
+  PLANNED
+  IN_PROGRESS
+  PASSED
+  FAILED
+  INCONCLUSIVE
+  CANCELLED
+
+  @@map("control_test_status")
+}
+
+enum TestType {
+  DESIGN
+  OPERATING_EFFECTIVENESS
+  WALKTHROUGH
+  SUBSTANTIVE
+
+  @@map("test_type")
+}
+
+enum MappingStrength {
+  FULL
+  PARTIAL
+  INDIRECT
+
+  @@map("mapping_strength")
+}
+
+enum AssessmentStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  ARCHIVED
+
+  @@map("assessment_status")
+}
+
+enum RiskStatus {
+  DRAFT
+  IDENTIFIED
+  UNDER_ASSESSMENT
+  PENDING_APPROVAL
+  APPROVED
+  OPEN
+  UNDER_TREATMENT
+  ACCEPTED
+  MITIGATED
+  TRANSFERRED
+  CLOSED
+  ARCHIVED
+
+  @@map("risk_status")
+}
+
+enum RiskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+
+  @@map("risk_priority")
+}
+
+enum TreatmentStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  ACCEPTED
+
+  @@map("treatment_status")
+}
+
+enum AuditStatus {
+  PLANNED
+  IN_PROGRESS
+  FIELDWORK
+  REVIEW
+  COMPLETED
+  CANCELLED
+
+  @@map("audit_status")
+}
+
+enum AuditType {
+  INTERNAL
+  EXTERNAL
+  REGULATORY
+  THIRD_PARTY
+  SELF_ASSESSMENT
+
+  @@map("audit_type")
+}
+
+enum FindingSeverity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+  INFORMATIONAL
+
+  @@map("finding_severity")
+}
+
+enum FindingStatus {
+  OPEN
+  IN_REMEDIATION
+  RESOLVED
+  ACCEPTED
+  CLOSED
+  REOPENED
+
+  @@map("finding_status")
+}
+
+enum CAPAStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  OVERDUE
+  CANCELLED
+
+  @@map("capa_status")
+}
+
+enum Priority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+
+  @@map("priority")
+}
+
+enum SourceType {
+  MANUAL_UPLOAD
+  API_INTEGRATION
+  AUTOMATED_SCAN
+  EMAIL
+  SFTP
+
+  @@map("source_type")
+}
+
+enum Classification {
+  PUBLIC
+  INTERNAL
+  CONFIDENTIAL
+  RESTRICTED
+
+  @@map("classification")
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+
+  @@map("review_status")
+}
+
+enum ExceptionType {
+  POLICY
+  CONTROL
+  REGULATORY
+  TECHNICAL
+  COMPLIANCE
+  RISK_ACCEPTANCE
+  AUDIT_FINDING
+  VENDOR
+  TEMPORARY_WAIVER
+  SECURITY
+  OPERATIONAL
+  CUSTOM
+
+  @@map("exception_type")
+}
+
+enum ExceptionStatus {
+  DRAFT
+  REQUESTED
+  SUBMITTED
+  UNDER_REVIEW
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  ACTIVE
+  EXPIRED
+  RENEWAL_REQUESTED
+  RENEWED
+  CLOSED
+  REVOKED
+  ARCHIVED
+
+  @@map("exception_status")
+}
+
+enum VendorTier {
+  TIER_1
+  TIER_2
+  TIER_3
+  TIER_4
+
+  @@map("vendor_tier")
+}
+
+enum VendorStatus {
+  ACTIVE
+  INACTIVE
+  ONBOARDING
+  OFFBOARDING
+  SUSPENDED
+
+  @@map("vendor_status")
+}
+
+enum VendorAssessmentStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+
+  @@map("vendor_assessment_status")
+}
+
+enum RiskLevel {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+
+  @@map("risk_level")
+}
+
+enum EvidenceRequestStatus {
+  OPEN
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  OVERDUE
+  CANCELLED
+
+  @@map("evidence_request_status")
+}
+
+enum FieldType {
+  TEXT
+  NUMBER
+  DATE
+  BOOLEAN
+  SELECT
+  MULTI_SELECT
+  URL
+  EMAIL
+
+  @@map("field_type")
+}
+
+enum NotificationType {
+  CONTROL_TEST_DUE
+  RISK_REVIEW_DUE
+  AUDIT_ASSIGNED
+  FINDING_ASSIGNED
+  EVIDENCE_REQUESTED
+  EXCEPTION_REQUESTED
+  EXCEPTION_APPROVED
+  EXCEPTION_REJECTED
+  CAPA_OVERDUE
+  SYSTEM
+
+  @@map("notification_type")
+}
+
+enum Effectiveness {
+  EFFECTIVE
+  PARTIALLY_EFFECTIVE
+  INEFFECTIVE
+  NOT_ASSESSED
+
+  @@map("effectiveness")
+}
+
+enum QuestionnaireStatus {
+  DRAFT
+  SENT
+  IN_PROGRESS
+  COMPLETED
+  EXPIRED
+
+  @@map("questionnaire_status")
+}
+
+enum QuestionType {
+  TEXT
+  YES_NO
+  RATING
+  MULTI_CHOICE
+  FILE_UPLOAD
+
+  @@map("question_type")
+}
+
+enum ContractStatus {
+  ACTIVE
+  EXPIRED
+  PENDING_RENEWAL
+  TERMINATED
+
+  @@map("contract_status")
+}
+
+enum VendorLifecycleStatus {
+  PROSPECTIVE
+  REGISTRATION
+  DUE_DILIGENCE
+  RISK_ASSESSMENT
+  SECURITY_REVIEW
+  COMPLIANCE_REVIEW
+  PENDING_APPROVAL
+  ACTIVE
+  PERIODIC_REVIEW
+  OFFBOARDING
+  TERMINATED
+  ARCHIVED
+
+  @@map("vendor_lifecycle_status")
+}
+
+enum VendorRiskRating {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+
+  @@map("vendor_risk_rating")
+}
+
+enum VendorCategoryType {
+  CLOUD_PROVIDER
+  SAAS_PROVIDER
+  INFRASTRUCTURE_PROVIDER
+  MANAGED_SERVICE_PROVIDER
+  OUTSOURCING_PARTNER
+  SOFTWARE_VENDOR
+  HARDWARE_VENDOR
+  SECURITY_VENDOR
+  TELECOM_PROVIDER
+  PAYMENT_PROCESSOR
+  DATA_PROCESSOR
+  HR_PARTNER
+  CONSULTING_FIRM
+  FINANCIAL_INSTITUTION
+  OTHER
+
+  @@map("vendor_category_type")
+}
+
+enum VendorCertificateType {
+  ISO_27001
+  ISO_27701
+  ISO_22301
+  SOC2_TYPE1
+  SOC2_TYPE2
+  PCI_DSS_AOC
+  CYBER_INSURANCE
+  BUSINESS_LICENSE
+  GDPR_DPA
+  OTHER
+
+  @@map("vendor_certificate_type")
+}
+
+enum VendorCertificateStatus {
+  VALID
+  EXPIRING_SOON
+  EXPIRED
+  REVOKED
+
+  @@map("vendor_certificate_status")
+}
+
+enum VendorComplianceFramework {
+  ISO_27001
+  ISO_27701
+  ISO_22301
+  SOC2
+  PCI_DSS
+  GDPR
+  HIPAA
+  RBI_GUIDELINES
+  CERT_IN
+  INTERNAL_POLICY
+  OTHER
+
+  @@map("vendor_compliance_framework")
+}
+
+enum VendorCoverageStatus {
+  FULL
+  PARTIAL
+  NONE
+  NOT_APPLICABLE
+
+  @@map("vendor_coverage_status")
+}
+
+enum ReportType {
+  COMPLIANCE_POSTURE
+  RISK_REGISTER
+  AUDIT_SUMMARY
+  EVIDENCE_STATUS
+  VENDOR_RISK
+  EXECUTIVE_DASHBOARD
+
+  @@map("report_type")
+}
+
+enum ReportFormat {
+  PDF
+  XLSX
+  CSV
+
+  @@map("report_format")
+}
+
+enum ReportStatus {
+  GENERATING
+  COMPLETED
+  FAILED
+
+  @@map("report_status")
+}
+
+enum ChannelType {
+  EMAIL
+  SLACK
+  WEBHOOK
+  TEAMS
+
+  @@map("channel_type")
+}
+
+// ── Control Testing Module enums ──────────────────────────────
+// All status/type fields use String columns in models so the DTO
+// layer (not DB migrations) enforces valid values. These enum
+// constants are defined in the DTO files and referenced in the
+// service — no DB enum needed to avoid extra migration overhead.
+// ControlTestPlan.status:     DRAFT | ACTIVE | ARCHIVED
+// ControlTestExecution.status: PLANNED | ASSIGNED | IN_PROGRESS | PENDING_REVIEW | APPROVED | REJECTED | CLOSED | CANCELLED
+// ControlTestExecution.result: PASS | FAIL | PARTIALLY_EFFECTIVE | INEFFECTIVE | NOT_APPLICABLE | DEFERRED
+// ControlTestExecution.design_effectiveness / operational_effectiveness: EFFECTIVE | PARTIALLY_EFFECTIVE | INEFFECTIVE | NOT_ASSESSED
+// ControlTestExecution.overall_score: EXCELLENT | GOOD | FAIR | POOR | FAILED | NOT_ASSESSED
+// ControlTestEvidence.evidence_type: DOCUMENT | SCREENSHOT | SYSTEM_LOG | REPORT | IMAGE | VIDEO | API_RESPONSE | OTHER
+// ControlTestFinding.severity reuses FindingSeverity; .status reuses FindingStatus
+
+// ============================================================
+// IDENTITY / TENANT
+// ============================================================
+
+model Tenant {
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name       String
+  slug       String       @unique
+  domain     String?
+  logo_url   String?      @map("logo_url")
+  status     TenantStatus @default(ACTIVE)
+  settings   Json         @default("{}")
+  created_at DateTime     @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at DateTime     @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  user_tenants             UserTenant[]
+  roles                    Role[]
+  business_units           BusinessUnit[]
+  controls                 Control[]
+  control_objectives       ControlObjective[]
+  control_tests            ControlTest[]
+  requirement_mappings     RequirementMapping[]
+  compliance_assessments   ComplianceAssessment[]
+  risks                    Risk[]
+  risk_control_links       RiskControlLink[]
+  audits                   Audit[]
+  audit_requests           AuditRequest[]
+  audit_walkthroughs       AuditWalkthrough[]
+  findings                 Finding[]
+  capa_actions             CAPAAction[]
+  evidence_items           EvidenceItem[]
+  evidence_links           EvidenceLink[]
+  evidence_requests        EvidenceRequest[]
+  exceptions               Exception[]
+  vendors                  Vendor[]
+  vendor_assessments       VendorAssessment[]
+  activity_logs            ActivityLog[]
+  comments                 Comment[]
+  notifications            Notification[]
+  tags                     Tag[]
+  custom_field_definitions CustomFieldDefinition[]
+  custom_field_values      CustomFieldValue[]
+  integrations             Integration[]
+  integrationCredentials   IntegrationCredential[]
+  integrationSyncJobs      IntegrationSyncJob[]
+  connectorFindings        ConnectorFinding[]
+  frameworks               Framework[]
+  tenantFrameworks         TenantFramework[]
+  framework_audits         FrameworkAudit[]
+  tenant_requirement_scopes TenantRequirementScope[]
+  vendorQuestionnaires       VendorQuestionnaire[]
+  vendorQuestions            VendorQuestion[]
+  vendorContracts            VendorContract[]
+  vendorScorecards           VendorScorecard[]
+  vendorContacts             VendorContact[]
+  vendorCertificates         VendorCertificate[]
+  vendorRiskAssessments      VendorRiskAssessment[]
+  vendorComplianceMappings   VendorComplianceMapping[]
+  vendorLifecycleEvents      VendorLifecycleEvent[]
+  reports                  Report[]
+  notificationChannels     NotificationChannel[]
+  userNotificationPreferences UserNotificationPreference[]
+  workflows              Workflow[]
+  workflowExecutions     WorkflowExecution[]
+  templates              Template[]
+  auditSamples           AuditSample[]
+  auditRetests           AuditRetest[]
+  assets                 Asset[]
+  asset_controls         AssetControl[]
+  asset_risks            AssetRisk[]
+  asset_policies         AssetPolicy[]
+  control_test_plans     ControlTestPlan[]
+  control_test_executions ControlTestExecution[]
+  control_test_evidence  ControlTestEvidence[]
+  control_test_findings  ControlTestFinding[]
+  control_test_review_logs ControlTestReviewLog[]
+
+  // IAM relations
+  departments            Department[]
+  user_profiles          UserProfile[]
+  user_sessions          UserSession[]
+  password_policy        PasswordPolicy?
+  approval_requests      ApprovalRequest[]
+  access_reviews         AccessReview[]
+  delegations            Delegation[]
+
+  // Role & Permission Management relations
+  sod_rules              SodRule[]
+  sod_violations         SodViolation[]
+
+  @@map("tenants")
+}
+
+model User {
+  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  external_id   String     @unique @map("external_id") // Keycloak subject (or local-<email> for local users)
+  email         String     @unique
+  password_hash String?    @map("password_hash") // bcrypt; null for SSO-only users
+  first_name    String     @map("first_name")
+  last_name     String     @map("last_name")
+  avatar_url    String?    @map("avatar_url")
+  status        UserStatus @default(ACTIVE)
+  last_login_at DateTime?  @map("last_login_at") @db.Timestamp(6)
+  created_at    DateTime   @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at    DateTime   @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // ── TOTP Multi-Factor Auth ──────────────────────────────────────────
+  // mfa_secret stores an AES-256-GCM ciphertext (CredentialVaultService)
+  //   of the base32 TOTP secret. Decrypting on every verify keeps the
+  //   plaintext out of the row at rest.
+  // mfa_recovery_codes stores 10 bcrypt-hashed one-time recovery codes.
+  //   Plaintext is shown to the user once at setup; never recoverable
+  //   from the DB.
+  // mfa_enabled_at NOT NULL ⇒ MFA is active for this user; the login
+  //   flow must demand a TOTP code (or recovery code) after password.
+  mfa_enabled         Boolean   @default(false) @map("mfa_enabled")
+  mfa_secret          Json?     @map("mfa_secret")
+  mfa_recovery_codes  Json?     @map("mfa_recovery_codes")
+  mfa_enabled_at      DateTime? @map("mfa_enabled_at") @db.Timestamp(6)
+
+  // Relations
+  user_tenants               UserTenant[]
+  owned_controls             Control[]              @relation("ControlOwner")
+  approved_controls          Control[]              @relation("ControlApprover")
+  tested_controls            ControlTest[]          @relation("ControlTester")
+  assessed_compliance        ComplianceAssessment[] @relation("ComplianceAssessor")
+  owned_risks                Risk[]                 @relation("RiskOwner")
+  reviewed_risks             Risk[]                 @relation("RiskReviewer")
+  approved_risks             Risk[]                 @relation("RiskApprover")
+  lead_audits                Audit[]                @relation("AuditLeadAuditor")
+  assigned_audit_requests    AuditRequest[]         @relation("AuditRequestAssignee")
+  conducted_walkthroughs     AuditWalkthrough[]
+  owned_findings             Finding[]              @relation("FindingOwner")
+  assigned_capa_actions      CAPAAction[]           @relation("CAPAAssignee")
+  uploaded_evidence          EvidenceItem[]         @relation("EvidenceUploader")
+  reviewed_evidence          EvidenceItem[]         @relation("EvidenceReviewer")
+  uploaded_evidence_versions EvidenceVersion[]
+  requested_evidence         EvidenceRequest[]      @relation("EvidenceRequester")
+  assigned_evidence_requests EvidenceRequest[]      @relation("EvidenceAssignee")
+  requested_exceptions       Exception[]            @relation("ExceptionRequester")
+  approved_exceptions        Exception[]            @relation("ExceptionApprover")
+  vendor_assessors           VendorAssessment[]
+  vendor_risk_assessments    VendorRiskAssessment[]     @relation("VendorRiskAssessor")
+  activity_logs              ActivityLog[]
+  comments                   Comment[]
+  notifications              Notification[]
+  notificationPreferences    UserNotificationPreference[]
+  importedFrameworks         Framework[]            @relation("FrameworkImporter")
+  verificationTokens         VerificationToken[]
+  owned_assets               Asset[]                @relation("AssetOwner")
+  technical_owned_assets     Asset[]                @relation("AssetTechnicalOwner")
+  custodian_assets           Asset[]                @relation("AssetCustodian")
+  assigned_assets            Asset[]                @relation("AssetEmployee")
+  test_plan_tester           ControlTestPlan[]      @relation("TestPlanTester")
+  test_plan_reviewer         ControlTestPlan[]      @relation("TestPlanReviewer")
+  test_plan_approver         ControlTestPlan[]      @relation("TestPlanApprover")
+  test_exec_tester           ControlTestExecution[] @relation("TestExecTester")
+  test_exec_reviewer         ControlTestExecution[] @relation("TestExecReviewer")
+  test_exec_approver         ControlTestExecution[] @relation("TestExecApprover")
+  test_evidence_uploads      ControlTestEvidence[]
+  test_finding_owner         ControlTestFinding[]
+  test_review_actions        ControlTestReviewLog[]
+
+  // IAM relations
+  user_profile               UserProfile?
+  user_sessions              UserSession[]
+  login_history              UserLoginHistory[]
+  managed_profiles           UserProfile[]          @relation("ProfileManager")
+  led_departments            Department[]           @relation("DeptHead")
+  approval_requests_made     ApprovalRequest[]      @relation("ApprovalRequester")
+  approval_requests_decided  ApprovalRequest[]      @relation("ApprovalDecider")
+  approval_requests_target   ApprovalRequest[]      @relation("ApprovalTarget")
+  access_reviews_assigned    AccessReview[]         @relation("AccessReviewer")
+  access_reviews_created     AccessReview[]         @relation("AccessReviewCreator")
+  access_review_items        AccessReviewItem[]
+  delegations_made           Delegation[]           @relation("Delegator")
+  delegations_received       Delegation[]           @relation("Delegate")
+
+  // Role & Permission Management
+  sod_violations             SodViolation[]
+
+  @@map("users")
+}
+
+// ============================================================
+// Verification tokens — used for email-verify (signup) and
+// password-reset flows. Non-tenant-scoped on purpose: the lookup
+// happens pre-session (user has no tenant context when clicking
+// the link in their inbox). The raw token is never stored; we
+// store SHA-256(token) and validate by hashing the inbound value.
+// ============================================================
+model VerificationToken {
+  id          String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id     String                @map("user_id") @db.Uuid
+  kind        VerificationTokenKind
+  token_hash  String                @unique @map("token_hash")
+  expires_at  DateTime              @map("expires_at") @db.Timestamp(6)
+  consumed_at DateTime?             @map("consumed_at") @db.Timestamp(6)
+  created_at  DateTime              @default(now()) @map("created_at") @db.Timestamp(6)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, kind])
+  @@map("verification_tokens")
+}
+
+model UserTenant {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id          String   @map("user_id") @db.Uuid
+  tenant_id        String   @map("tenant_id") @db.Uuid
+  role_id          String   @map("role_id") @db.Uuid
+  business_unit_id String?  @map("business_unit_id") @db.Uuid
+  is_default       Boolean  @default(false) @map("is_default")
+  created_at       DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  user          User          @relation(fields: [user_id], references: [id])
+  tenant        Tenant        @relation(fields: [tenant_id], references: [id])
+  role          Role          @relation(fields: [role_id], references: [id])
+  business_unit BusinessUnit? @relation(fields: [business_unit_id], references: [id])
+
+  @@unique([user_id, tenant_id])
+  @@index([tenant_id])
+  @@map("user_tenants")
+}
+
+model Role {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String?  @map("tenant_id") @db.Uuid // null = system-wide role
+  code         String   @unique
+  name         String
+  display_name String?  @map("display_name")
+  description  String?  @db.Text
+  category     String?  // e.g. "GRC", "Administration", "Compliance"
+  role_type    String   @default("CUSTOM") @map("role_type") // SYSTEM | CUSTOM | TEMPLATE
+  status       String   @default("ACTIVE") // DRAFT | ACTIVE | PUBLISHED | ARCHIVED
+  permissions  Json     @default("[]")
+  is_system    Boolean  @default(false) @map("is_system")
+  tags         String[] @default([])
+  version      Int      @default(1)
+
+  // Inheritance — parent role whose permissions are inherited
+  parent_id    String?  @map("parent_id") @db.Uuid
+
+  // Ownership
+  business_unit_id String? @map("business_unit_id") @db.Uuid
+  department_id    String? @map("department_id") @db.Uuid
+  owner_id         String? @map("owner_id") @db.Uuid
+
+  created_at   DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at   DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+  created_by   String?   @map("created_by") @db.Uuid
+  updated_by   String?   @map("updated_by") @db.Uuid
+  published_at DateTime? @map("published_at") @db.Timestamp(6)
+  archived_at  DateTime? @map("archived_at") @db.Timestamp(6)
+
+  // Relations
+  tenant              Tenant?            @relation(fields: [tenant_id], references: [id])
+  parent              Role?              @relation("RoleInheritance", fields: [parent_id], references: [id])
+  child_roles         Role[]             @relation("RoleInheritance")
+  business_unit       BusinessUnit?      @relation(fields: [business_unit_id], references: [id])
+  user_tenants        UserTenant[]
+  access_review_items AccessReviewItem[]
+  delegations         Delegation[]
+  sod_rules_a         SodRule[]          @relation("SodRoleA")
+  sod_rules_b         SodRule[]          @relation("SodRoleB")
+  change_logs         RoleChangeLog[]
+
+  @@index([tenant_id])
+  @@index([tenant_id, status])
+  @@index([tenant_id, role_type])
+  @@map("roles")
+}
+
+// ── SodRule ───────────────────────────────────────────────────────────────────
+// Separation of Duties rules that detect conflicting role/permission combos.
+model SodRule {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String   @map("tenant_id") @db.Uuid
+  name         String
+  description  String?  @db.Text
+  role_a_id    String?  @map("role_a_id") @db.Uuid  // conflicting role A (null = permission-level rule)
+  role_b_id    String?  @map("role_b_id") @db.Uuid  // conflicting role B
+  perm_a       String?  @map("perm_a")               // conflicting permission A key
+  perm_b       String?  @map("perm_b")               // conflicting permission B key
+  rule_type    String   @default("ROLE_CONFLICT") @map("rule_type") // ROLE_CONFLICT | PERM_CONFLICT | MIXED
+  severity     String   @default("HIGH")  // LOW | MEDIUM | HIGH | CRITICAL
+  is_active    Boolean  @default(true) @map("is_active")
+  created_by   String?  @map("created_by") @db.Uuid
+  created_at   DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at   DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  tenant  Tenant  @relation(fields: [tenant_id], references: [id])
+  role_a  Role?   @relation("SodRoleA", fields: [role_a_id], references: [id])
+  role_b  Role?   @relation("SodRoleB", fields: [role_b_id], references: [id])
+  violations SodViolation[]
+
+  @@index([tenant_id, is_active])
+  @@map("sod_rules")
+}
+
+// ── SodViolation ──────────────────────────────────────────────────────────────
+// Detected SoD conflicts per user (when a user holds both conflicting roles).
+model SodViolation {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @map("tenant_id") @db.Uuid
+  rule_id     String    @map("rule_id") @db.Uuid
+  user_id     String    @map("user_id") @db.Uuid
+  status      String    @default("OPEN")  // OPEN | ACKNOWLEDGED | REMEDIATED | WAIVED
+  notes       String?   @db.Text
+  detected_at DateTime  @default(now()) @map("detected_at") @db.Timestamp(6)
+  resolved_at DateTime? @map("resolved_at") @db.Timestamp(6)
+  resolved_by String?   @map("resolved_by") @db.Uuid
+
+  tenant Tenant   @relation(fields: [tenant_id], references: [id])
+  rule   SodRule  @relation(fields: [rule_id], references: [id])
+  user   User     @relation(fields: [user_id], references: [id])
+
+  @@unique([tenant_id, rule_id, user_id, status])
+  @@index([tenant_id, status])
+  @@index([tenant_id, user_id])
+  @@map("sod_violations")
+}
+
+// ── RoleChangeLog ─────────────────────────────────────────────────────────────
+// Immutable audit trail for every role mutation (create / update / archive).
+model RoleChangeLog {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String?  @map("tenant_id") @db.Uuid
+  role_id      String   @map("role_id") @db.Uuid
+  action       String   // CREATED | UPDATED | PUBLISHED | ARCHIVED | RESTORED | CLONED | PERMISSION_CHANGED | USER_ASSIGNED | USER_REMOVED
+  changed_by   String?  @map("changed_by") @db.Uuid
+  before       Json?
+  after        Json?
+  notes        String?  @db.Text
+  ip_address   String?  @map("ip_address")
+  user_agent   String?  @map("user_agent") @db.Text
+  created_at   DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  role Role @relation(fields: [role_id], references: [id], onDelete: Cascade)
+
+  @@index([role_id])
+  @@index([tenant_id, created_at])
+  @@map("role_change_logs")
+}
+
+model BusinessUnit {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id  String   @map("tenant_id") @db.Uuid
+  name       String
+  parent_id  String?  @map("parent_id") @db.Uuid
+  created_at DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant       Tenant         @relation(fields: [tenant_id], references: [id])
+  parent       BusinessUnit?  @relation("BusinessUnitHierarchy", fields: [parent_id], references: [id])
+  children     BusinessUnit[] @relation("BusinessUnitHierarchy")
+  user_tenants UserTenant[]
+  risks        Risk[]
+  audits       Audit[]
+  assets       Asset[]
+  roles        Role[]
+
+  @@index([tenant_id])
+  @@map("business_units")
+}
+
+// ============================================================
+// CONTROLS
+// ============================================================
+
+model ControlObjective {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String   @map("tenant_id") @db.Uuid
+  title       String
+  description String?
+  created_at  DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at  DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant   Tenant    @relation(fields: [tenant_id], references: [id])
+  controls Control[]
+
+  @@index([tenant_id])
+  @@map("control_objectives")
+}
+
+model Control {
+  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String          @map("tenant_id") @db.Uuid
+  code             String
+  title            String
+  description      String?
+  category         String
+  objective_id     String?         @map("objective_id") @db.Uuid
+  owner_user_id    String          @map("owner_user_id") @db.Uuid
+  approver_user_id String          @map("approver_user_id") @db.Uuid
+  automation_level AutomationLevel @default(MANUAL) @map("automation_level")
+  frequency        String
+  status           ControlStatus   @default(DRAFT)
+  health_score     Decimal?        @map("health_score") @db.Decimal(5, 2)
+  last_tested_at   DateTime?       @map("last_tested_at") @db.Timestamp(6)
+  next_test_due_at DateTime?       @map("next_test_due_at") @db.Timestamp(6)
+  metadata         Json            @default("{}")
+  created_at       DateTime        @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at       DateTime        @updatedAt @map("updated_at") @db.Timestamp(6)
+  created_by       String          @map("created_by") @db.Uuid
+  updated_by       String          @map("updated_by") @db.Uuid
+  version          Int             @default(1)
+  deleted_at       DateTime?       @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant               Tenant               @relation(fields: [tenant_id], references: [id])
+  objective            ControlObjective?    @relation(fields: [objective_id], references: [id])
+  owner                User                 @relation("ControlOwner", fields: [owner_user_id], references: [id])
+  approver             User                 @relation("ControlApprover", fields: [approver_user_id], references: [id])
+  tests                ControlTest[]
+  requirement_mappings RequirementMapping[]
+  risk_control_links   RiskControlLink[]
+  audit_requests       AuditRequest[]
+  findings             Finding[]
+  exceptions           Exception[]
+  evidence_requests    EvidenceRequest[]
+  connectorFindings    ConnectorFinding[]
+  asset_controls       AssetControl[]
+  test_plans           ControlTestPlan[]
+  test_executions      ControlTestExecution[]
+  test_findings        ControlTestFinding[]
+
+  @@unique([tenant_id, code])
+  @@index([tenant_id])
+  @@map("controls")
+}
+
+model ControlTest {
+  id           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String            @map("tenant_id") @db.Uuid
+  control_id   String            @map("control_id") @db.Uuid
+  title        String
+  procedure    String
+  test_type    TestType          @map("test_type")
+  frequency    String
+  status       ControlTestStatus @default(PLANNED)
+  tested_by_id String?           @map("tested_by_id") @db.Uuid
+  tested_at    DateTime?         @map("tested_at") @db.Timestamp(6)
+  result       String?
+  notes        String?
+  created_at   DateTime          @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at   DateTime          @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant    Tenant  @relation(fields: [tenant_id], references: [id])
+  control   Control @relation(fields: [control_id], references: [id])
+  tested_by User?   @relation("ControlTester", fields: [tested_by_id], references: [id])
+
+  @@index([tenant_id, control_id])
+  @@map("control_tests")
+}
+
+// ============================================================
+// FRAMEWORKS / COMPLIANCE
+// ============================================================
+
+model Framework {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code           String    @unique
+  name           String
+  short_name     String?   @map("short_name")
+  version        String
+  description    String?
+  reference_url  String?   @map("reference_url")
+  category       String
+  is_custom      Boolean   @default(false) @map("is_custom")
+  is_global      Boolean   @default(true) @map("is_global")
+  tenant_id      String?   @map("tenant_id") @db.Uuid
+  imported_by_id String?   @map("imported_by_id") @db.Uuid
+  created_at     DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at     DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at     DateTime? @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant                 Tenant?                @relation(fields: [tenant_id], references: [id])
+  imported_by            User?                  @relation("FrameworkImporter", fields: [imported_by_id], references: [id])
+  requirements           Requirement[]
+  compliance_assessments ComplianceAssessment[]
+  tenantFrameworks       TenantFramework[]
+  framework_audits       FrameworkAudit[]
+
+  @@index([tenant_id])
+  @@map("frameworks")
+}
+
+model TenantFramework {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String    @map("tenant_id") @db.Uuid
+  framework_id    String    @map("framework_id") @db.Uuid
+  is_active       Boolean   @default(true) @map("is_active")
+  entities        String[]  @default([])
+  next_audit_date DateTime? @map("next_audit_date") @db.Timestamp(6)
+  adopted_at      DateTime  @default(now()) @map("adopted_at") @db.Timestamp(6)
+  created_at      DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at      DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant    Tenant    @relation(fields: [tenant_id], references: [id])
+  framework Framework @relation(fields: [framework_id], references: [id])
+
+  @@unique([tenant_id, framework_id])
+  @@index([tenant_id])
+  @@map("tenant_frameworks")
+}
+
+model FrameworkAudit {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id         String    @map("tenant_id") @db.Uuid
+  framework_id      String    @map("framework_id") @db.Uuid
+  name              String
+  audit_type        String    @default("internal") @map("audit_type")
+  audit_date        DateTime  @map("audit_date") @db.Timestamp(6)
+  observation_start DateTime? @map("observation_start") @db.Timestamp(6)
+  observation_end   DateTime? @map("observation_end") @db.Timestamp(6)
+  entities          String[]  @default([])
+  created_by_id     String?   @map("created_by_id") @db.Uuid
+  created_at        DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at        DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant    Tenant    @relation(fields: [tenant_id], references: [id])
+  framework Framework @relation(fields: [framework_id], references: [id])
+
+  @@index([tenant_id])
+  @@index([framework_id])
+  @@map("framework_audits")
+}
+
+model TenantRequirementScope {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String   @map("tenant_id") @db.Uuid
+  requirement_id String   @map("requirement_id") @db.Uuid
+  is_in_scope    Boolean  @default(true) @map("is_in_scope")
+  created_at     DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at     DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant      Tenant      @relation(fields: [tenant_id], references: [id])
+  requirement Requirement @relation(fields: [requirement_id], references: [id])
+
+  @@unique([tenant_id, requirement_id])
+  @@index([tenant_id])
+  @@map("tenant_requirement_scopes")
+}
+
+model Requirement {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  framework_id String   @map("framework_id") @db.Uuid
+  code         String
+  title        String
+  description  String?
+  guidance     String?
+  domain       String
+  parent_id    String?  @map("parent_id") @db.Uuid
+  sort_order   Int      @default(0) @map("sort_order")
+  metadata     Json     @default("{}")
+  created_at   DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  framework              Framework              @relation(fields: [framework_id], references: [id])
+  parent                 Requirement?           @relation("RequirementHierarchy", fields: [parent_id], references: [id])
+  children               Requirement[]          @relation("RequirementHierarchy")
+  requirement_mappings   RequirementMapping[]
+  exceptions             Exception[]
+  tenant_scopes          TenantRequirementScope[]
+
+  @@unique([framework_id, code])
+  @@index([framework_id])
+  @@map("requirements")
+}
+
+model RequirementMapping {
+  id               String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String          @map("tenant_id") @db.Uuid
+  requirement_id   String          @map("requirement_id") @db.Uuid
+  control_id       String          @map("control_id") @db.Uuid
+  mapping_strength MappingStrength @default(FULL) @map("mapping_strength")
+  rationale        String?
+  created_at       DateTime        @default(now()) @map("created_at") @db.Timestamp(6)
+  created_by       String          @map("created_by") @db.Uuid
+
+  // Relations
+  tenant      Tenant      @relation(fields: [tenant_id], references: [id])
+  requirement Requirement @relation(fields: [requirement_id], references: [id])
+  control     Control     @relation(fields: [control_id], references: [id])
+
+  @@unique([tenant_id, requirement_id, control_id])
+  @@index([tenant_id])
+  @@map("requirement_mappings")
+}
+
+model ComplianceAssessment {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String           @map("tenant_id") @db.Uuid
+  framework_id   String           @map("framework_id") @db.Uuid
+  title          String
+  status         AssessmentStatus @default(PLANNED)
+  assessed_by_id String?          @map("assessed_by_id") @db.Uuid
+  assessed_at    DateTime?        @map("assessed_at") @db.Timestamp(6)
+  score          Decimal?         @db.Decimal(5, 2)
+  notes          String?
+  created_at     DateTime         @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at     DateTime         @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant      Tenant    @relation(fields: [tenant_id], references: [id])
+  framework   Framework @relation(fields: [framework_id], references: [id])
+  assessed_by User?     @relation("ComplianceAssessor", fields: [assessed_by_id], references: [id])
+
+  @@index([tenant_id])
+  @@map("compliance_assessments")
+}
+
+// ============================================================
+// RISKS
+// ============================================================
+
+model Risk {
+  id                  String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id           String          @map("tenant_id") @db.Uuid
+  code                String
+  title               String
+  description         String?
+  risk_statement      String?         @map("risk_statement")
+  business_impact     String?         @map("business_impact")
+  category            String
+  subcategory         String?
+  department          String?
+  risk_source         String?         @map("risk_source")
+  priority            RiskPriority    @default(MEDIUM)
+  tags                String[]        @default([])
+  inherent_impact     Int             @map("inherent_impact")
+  inherent_likelihood Int             @map("inherent_likelihood")
+  inherent_score      Decimal         @map("inherent_score") @db.Decimal(5, 2)
+  residual_impact     Int             @map("residual_impact")
+  residual_likelihood Int             @map("residual_likelihood")
+  residual_score      Decimal         @map("residual_score") @db.Decimal(5, 2)
+  target_impact       Int?            @map("target_impact")
+  target_likelihood   Int?            @map("target_likelihood")
+  target_score        Decimal?        @map("target_score") @db.Decimal(5, 2)
+  treatment_plan      String?         @map("treatment_plan")
+  treatment_strategy  String?         @map("treatment_strategy")
+  treatment_status    TreatmentStatus @default(NOT_STARTED) @map("treatment_status")
+  owner_user_id       String          @map("owner_user_id") @db.Uuid
+  reviewer_id         String?         @map("reviewer_id") @db.Uuid
+  approver_id         String?         @map("approver_id") @db.Uuid
+  business_unit_id    String?         @map("business_unit_id") @db.Uuid
+  status              RiskStatus      @default(OPEN)
+  review_date         DateTime?       @map("review_date") @db.Timestamp(6)
+  approved_at         DateTime?       @map("approved_at") @db.Timestamp(6)
+  archived_at         DateTime?       @map("archived_at") @db.Timestamp(6)
+  metadata            Json            @default("{}")
+  created_at          DateTime        @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at          DateTime        @updatedAt @map("updated_at") @db.Timestamp(6)
+  created_by          String          @map("created_by") @db.Uuid
+  updated_by          String          @map("updated_by") @db.Uuid
+  version             Int             @default(1)
+  deleted_at          DateTime?       @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant             Tenant            @relation(fields: [tenant_id], references: [id])
+  owner              User              @relation("RiskOwner", fields: [owner_user_id], references: [id])
+  reviewer           User?             @relation("RiskReviewer", fields: [reviewer_id], references: [id])
+  approver           User?             @relation("RiskApprover", fields: [approver_id], references: [id])
+  business_unit      BusinessUnit?     @relation(fields: [business_unit_id], references: [id])
+  risk_control_links RiskControlLink[]
+  findings           Finding[]
+  assets             Asset[]
+  asset_risks        AssetRisk[]
+
+  @@unique([tenant_id, code])
+  @@index([tenant_id])
+  @@index([tenant_id, status])
+  @@index([tenant_id, priority])
+  @@index([tenant_id, review_date])
+  @@map("risks")
+}
+
+model RiskControlLink {
+  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String        @map("tenant_id") @db.Uuid
+  risk_id       String        @map("risk_id") @db.Uuid
+  control_id    String        @map("control_id") @db.Uuid
+  effectiveness Effectiveness @default(NOT_ASSESSED)
+  notes         String?
+  created_at    DateTime      @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  tenant  Tenant  @relation(fields: [tenant_id], references: [id])
+  risk    Risk    @relation(fields: [risk_id], references: [id])
+  control Control @relation(fields: [control_id], references: [id])
+
+  @@unique([tenant_id, risk_id, control_id])
+  @@index([tenant_id])
+  @@map("risk_control_links")
+}
+
+// ============================================================
+// AUDITS
+// ============================================================
+
+model Audit {
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String      @map("tenant_id") @db.Uuid
+  code             String
+  title            String
+  audit_type       AuditType   @map("audit_type")
+  description      String?
+  status           AuditStatus @default(PLANNED)
+  start_date       DateTime?   @map("start_date") @db.Timestamp(6)
+  end_date         DateTime?   @map("end_date") @db.Timestamp(6)
+  lead_auditor_id  String      @map("lead_auditor_id") @db.Uuid
+  business_unit_id String?     @map("business_unit_id") @db.Uuid
+  metadata         Json        @default("{}")
+  created_at       DateTime    @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at       DateTime    @updatedAt @map("updated_at") @db.Timestamp(6)
+  created_by       String      @map("created_by") @db.Uuid
+  updated_by       String      @map("updated_by") @db.Uuid
+  version          Int         @default(1)
+
+  // Relations
+  tenant         Tenant             @relation(fields: [tenant_id], references: [id])
+  lead_auditor   User               @relation("AuditLeadAuditor", fields: [lead_auditor_id], references: [id])
+  business_unit  BusinessUnit?      @relation(fields: [business_unit_id], references: [id])
+  audit_requests AuditRequest[]
+  walkthroughs   AuditWalkthrough[]
+  findings       Finding[]
+  retests        AuditRetest[]
+
+  @@unique([tenant_id, code])
+  @@index([tenant_id])
+  @@map("audits")
+}
+
+model AuditRequest {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @map("tenant_id") @db.Uuid
+  audit_id    String    @map("audit_id") @db.Uuid
+  title       String
+  description String?
+  due_date    DateTime? @map("due_date") @db.Timestamp(6)
+  status      String
+  assignee_id String    @map("assignee_id") @db.Uuid
+  control_id  String?   @map("control_id") @db.Uuid
+  priority    Priority  @default(MEDIUM)
+  notes       String?
+  created_at  DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at  DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant            Tenant            @relation(fields: [tenant_id], references: [id])
+  audit             Audit             @relation(fields: [audit_id], references: [id])
+  assignee          User              @relation("AuditRequestAssignee", fields: [assignee_id], references: [id])
+  control           Control?          @relation(fields: [control_id], references: [id])
+  evidence_requests EvidenceRequest[]
+
+  @@index([tenant_id, audit_id])
+  @@map("audit_requests")
+}
+
+model AuditWalkthrough {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String   @map("tenant_id") @db.Uuid
+  audit_id        String   @map("audit_id") @db.Uuid
+  title           String
+  conducted_by_id String   @map("conducted_by_id") @db.Uuid
+  conducted_at    DateTime @map("conducted_at") @db.Timestamp(6)
+  participants    Json     @default("[]")
+  notes           String?
+  created_at      DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at      DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant       Tenant @relation(fields: [tenant_id], references: [id])
+  audit        Audit  @relation(fields: [audit_id], references: [id])
+  conducted_by User   @relation(fields: [conducted_by_id], references: [id])
+
+  @@index([tenant_id, audit_id])
+  @@map("audit_walkthroughs")
+}
+
+model Finding {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String          @map("tenant_id") @db.Uuid
+  audit_id      String?         @map("audit_id") @db.Uuid
+  control_id    String?         @map("control_id") @db.Uuid
+  risk_id       String?         @map("risk_id") @db.Uuid
+  title         String
+  description   String?
+  severity      FindingSeverity
+  status        FindingStatus   @default(OPEN)
+  root_cause    String?         @map("root_cause")
+  owner_user_id String          @map("owner_user_id") @db.Uuid
+  due_date      DateTime?       @map("due_date") @db.Timestamp(6)
+  closed_at     DateTime?       @map("closed_at") @db.Timestamp(6)
+  /// @deprecated Use AuditRetest. Cleanup: TODO(retest-cleanup)
+  retest_date   DateTime?       @map("retest_date") @db.Timestamp(6)
+  /// @deprecated Use AuditRetest. Cleanup: TODO(retest-cleanup)
+  retest_result String?         @map("retest_result")
+  created_at    DateTime        @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at    DateTime        @updatedAt @map("updated_at") @db.Timestamp(6)
+  created_by    String          @map("created_by") @db.Uuid
+  updated_by    String          @map("updated_by") @db.Uuid
+  version       Int             @default(1)
+
+  // Relations
+  tenant            Tenant             @relation(fields: [tenant_id], references: [id])
+  audit             Audit?             @relation(fields: [audit_id], references: [id])
+  control           Control?           @relation(fields: [control_id], references: [id])
+  risk              Risk?              @relation(fields: [risk_id], references: [id])
+  owner             User               @relation("FindingOwner", fields: [owner_user_id], references: [id])
+  capa_actions      CAPAAction[]
+  retests           AuditRetest[]
+  connectorFindings ConnectorFinding[]
+
+  @@index([tenant_id, severity, status])
+  @@map("findings")
+}
+
+model CAPAAction {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String     @map("tenant_id") @db.Uuid
+  finding_id   String     @map("finding_id") @db.Uuid
+  title        String
+  description  String?
+  assignee_id  String     @map("assignee_id") @db.Uuid
+  due_date     DateTime   @map("due_date") @db.Timestamp(6)
+  status       CAPAStatus @default(OPEN)
+  completed_at DateTime?  @map("completed_at") @db.Timestamp(6)
+  evidence_id  String?    @map("evidence_id") @db.Uuid
+  created_at   DateTime   @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at   DateTime   @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant   Tenant        @relation(fields: [tenant_id], references: [id])
+  finding  Finding       @relation(fields: [finding_id], references: [id])
+  assignee User          @relation("CAPAAssignee", fields: [assignee_id], references: [id])
+  evidence EvidenceItem? @relation(fields: [evidence_id], references: [id])
+
+  @@index([tenant_id, finding_id])
+  @@map("capa_actions")
+}
+
+// ============================================================
+// EVIDENCE
+// ============================================================
+
+model EvidenceItem {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String         @map("tenant_id") @db.Uuid
+  name           String
+  description    String?
+  source_type    SourceType     @map("source_type")
+  object_key     String         @map("object_key")
+  mime_type      String         @map("mime_type")
+  file_size      BigInt         @map("file_size")
+  hash_sha256    String         @map("hash_sha256")
+  classification Classification @default(INTERNAL)
+  review_status  ReviewStatus   @default(PENDING) @map("review_status")
+  uploaded_by_id String         @map("uploaded_by_id") @db.Uuid
+  reviewed_by_id String?        @map("reviewed_by_id") @db.Uuid
+  reviewed_at    DateTime?      @map("reviewed_at") @db.Timestamp(6)
+  review_notes   String?        @map("review_notes")
+  valid_from     DateTime?      @map("valid_from") @db.Timestamp(6)
+  valid_until    DateTime?      @map("valid_until") @db.Timestamp(6)
+  metadata       Json           @default("{}")
+  created_at     DateTime       @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at     DateTime       @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at     DateTime?      @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant       Tenant            @relation(fields: [tenant_id], references: [id])
+  uploaded_by  User              @relation("EvidenceUploader", fields: [uploaded_by_id], references: [id])
+  reviewed_by  User?             @relation("EvidenceReviewer", fields: [reviewed_by_id], references: [id])
+  versions     EvidenceVersion[]
+  links        EvidenceLink[]
+  capa_actions CAPAAction[]
+
+  @@index([tenant_id, review_status])
+  @@map("evidence_items")
+}
+
+model EvidenceVersion {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  evidence_item_id String   @map("evidence_item_id") @db.Uuid
+  version_number   Int      @map("version_number")
+  object_key       String   @map("object_key")
+  hash_sha256      String   @map("hash_sha256")
+  file_size        BigInt   @map("file_size")
+  uploaded_by_id   String   @map("uploaded_by_id") @db.Uuid
+  change_note      String?  @map("change_note")
+  created_at       DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  evidence_item EvidenceItem @relation(fields: [evidence_item_id], references: [id])
+  uploaded_by   User         @relation(fields: [uploaded_by_id], references: [id])
+
+  @@unique([evidence_item_id, version_number])
+  @@map("evidence_versions")
+}
+
+model EvidenceLink {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String   @map("tenant_id") @db.Uuid
+  evidence_item_id String   @map("evidence_item_id") @db.Uuid
+  entity_type      String   @map("entity_type")
+  entity_id        String   @map("entity_id") @db.Uuid
+  purpose          String?
+  created_at       DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  created_by       String   @map("created_by") @db.Uuid
+
+  // Relations
+  tenant        Tenant       @relation(fields: [tenant_id], references: [id])
+  evidence_item EvidenceItem @relation(fields: [evidence_item_id], references: [id])
+
+  @@index([tenant_id, entity_type, entity_id])
+  @@map("evidence_links")
+}
+
+model EvidenceRequest {
+  id               String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String                @map("tenant_id") @db.Uuid
+  title            String
+  description      String?
+  requested_by_id  String                @map("requested_by_id") @db.Uuid
+  assignee_id      String                @map("assignee_id") @db.Uuid
+  control_id       String?               @map("control_id") @db.Uuid
+  audit_request_id String?               @map("audit_request_id") @db.Uuid
+  due_date         DateTime              @map("due_date") @db.Timestamp(6)
+  status           EvidenceRequestStatus @default(OPEN)
+  created_at       DateTime              @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at       DateTime              @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant        Tenant        @relation(fields: [tenant_id], references: [id])
+  requested_by  User          @relation("EvidenceRequester", fields: [requested_by_id], references: [id])
+  assignee      User          @relation("EvidenceAssignee", fields: [assignee_id], references: [id])
+  control       Control?      @relation(fields: [control_id], references: [id])
+  audit_request AuditRequest? @relation(fields: [audit_request_id], references: [id])
+
+  @@index([tenant_id])
+  @@map("evidence_requests")
+}
+
+// ============================================================
+// EXCEPTIONS
+// ============================================================
+
+model Exception {
+  id                   String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id            String          @map("tenant_id") @db.Uuid
+  title                String
+  description          String?
+  exception_type       ExceptionType   @map("exception_type")
+  category             String?
+  control_id           String?         @map("control_id") @db.Uuid
+  requirement_id       String?         @map("requirement_id") @db.Uuid
+  justification        String
+  compensating_control String?         @map("compensating_control")
+  risk_impact          String?         @map("risk_impact")
+  rejection_reason     String?         @map("rejection_reason")
+  closure_reason       String?         @map("closure_reason")
+  status               ExceptionStatus @default(DRAFT)
+  requested_by_id      String          @map("requested_by_id") @db.Uuid
+  approved_by_id       String?         @map("approved_by_id") @db.Uuid
+  approved_at          DateTime?       @map("approved_at") @db.Timestamp(6)
+  valid_from           DateTime        @map("valid_from") @db.Timestamp(6)
+  valid_until          DateTime        @map("valid_until") @db.Timestamp(6)
+  renewal_date         DateTime?       @map("renewal_date") @db.Timestamp(6)
+  archived_at          DateTime?       @map("archived_at") @db.Timestamp(6)
+  deleted_at           DateTime?       @map("deleted_at") @db.Timestamp(6)
+  metadata             Json            @default("{}")
+  created_at           DateTime        @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at           DateTime        @updatedAt @map("updated_at") @db.Timestamp(6)
+  version              Int             @default(1)
+
+  // Relations
+  tenant       Tenant       @relation(fields: [tenant_id], references: [id])
+  control      Control?     @relation(fields: [control_id], references: [id])
+  requirement  Requirement? @relation(fields: [requirement_id], references: [id])
+  requested_by User         @relation("ExceptionRequester", fields: [requested_by_id], references: [id])
+  approved_by  User?        @relation("ExceptionApprover", fields: [approved_by_id], references: [id])
+
+  @@index([tenant_id, status])
+  @@index([tenant_id, valid_until])
+  @@index([tenant_id, deleted_at])
+  @@map("exceptions")
+}
+
+// ============================================================
+// VENDORS
+// ============================================================
+
+model Vendor {
+  id                    String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id             String       @map("tenant_id") @db.Uuid
+  name                  String
+  legal_name            String?      @map("legal_name")
+  description           String?
+  category              String
+  category_type         VendorCategoryType? @map("category_type")
+  tier                  VendorTier   @default(TIER_3)
+  status                VendorStatus @default(ACTIVE)
+  lifecycle_status      VendorLifecycleStatus @default(ACTIVE) @map("lifecycle_status")
+  overall_risk_rating   VendorRiskRating @default(LOW) @map("overall_risk_rating")
+  risk_last_reviewed_at DateTime?    @map("risk_last_reviewed_at") @db.Timestamp(6)
+  primary_contact_name  String?      @map("primary_contact_name")
+  primary_contact_email String?      @map("primary_contact_email")
+  website               String?
+  country               String?
+  state                 String?
+  city                  String?
+  industry              String?
+  critical_business_function Boolean @default(false) @map("critical_business_function")
+  business_unit         String?      @map("business_unit")
+  contract_ref          String?      @map("contract_ref")
+  created_at            DateTime     @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at            DateTime     @updatedAt @map("updated_at") @db.Timestamp(6)
+  created_by            String       @map("created_by") @db.Uuid
+  updated_by            String       @map("updated_by") @db.Uuid
+  deleted_at            DateTime?    @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant               Tenant                  @relation(fields: [tenant_id], references: [id])
+  assessments          VendorAssessment[]
+  questionnaires       VendorQuestionnaire[]
+  contracts            VendorContract[]
+  scorecards           VendorScorecard[]
+  contacts             VendorContact[]
+  certificates         VendorCertificate[]
+  risk_assessments     VendorRiskAssessment[]
+  compliance_mappings  VendorComplianceMapping[]
+  lifecycle_events     VendorLifecycleEvent[]
+
+  @@index([tenant_id])
+  @@index([tenant_id, lifecycle_status])
+  @@index([tenant_id, overall_risk_rating])
+  @@map("vendors")
+}
+
+model VendorAssessment {
+  id              String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String                 @map("tenant_id") @db.Uuid
+  vendor_id       String                 @map("vendor_id") @db.Uuid
+  title           String
+  assessment_type String                 @map("assessment_type")
+  status          VendorAssessmentStatus @default(PLANNED)
+  assessor_id     String                 @map("assessor_id") @db.Uuid
+  assessed_at     DateTime?              @map("assessed_at") @db.Timestamp(6)
+  risk_level      RiskLevel              @map("risk_level")
+  score           Decimal?               @db.Decimal(5, 2)
+  notes           String?
+  due_date        DateTime?              @map("due_date") @db.Timestamp(6)
+  created_at      DateTime               @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at      DateTime               @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant   Tenant @relation(fields: [tenant_id], references: [id])
+  vendor   Vendor @relation(fields: [vendor_id], references: [id])
+  assessor User   @relation(fields: [assessor_id], references: [id])
+
+  @@index([tenant_id, vendor_id])
+  @@map("vendor_assessments")
+}
+
+model VendorQuestionnaire {
+  id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String              @map("tenant_id") @db.Uuid
+  vendor_id     String              @map("vendor_id") @db.Uuid
+  template_name String              @map("template_name")
+  status        QuestionnaireStatus @default(DRAFT)
+  due_date      DateTime?           @map("due_date") @db.Timestamp(6)
+  completed_at  DateTime?           @map("completed_at") @db.Timestamp(6)
+  created_by    String              @map("created_by") @db.Uuid
+  created_at    DateTime            @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at    DateTime            @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at    DateTime?           @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant    Tenant           @relation(fields: [tenant_id], references: [id])
+  vendor    Vendor           @relation(fields: [vendor_id], references: [id])
+  questions VendorQuestion[]
+  responses VendorResponse[]
+
+  @@index([tenant_id, vendor_id])
+  @@index([tenant_id, status])
+  @@map("vendor_questionnaires")
+}
+
+model VendorQuestion {
+  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String       @map("tenant_id") @db.Uuid
+  questionnaire_id String       @map("questionnaire_id") @db.Uuid
+  category         String
+  question_text    String       @map("question_text")
+  question_type    QuestionType @map("question_type")
+  required         Boolean      @default(false)
+  sort_order       Int          @default(0) @map("sort_order")
+  options          Json?
+  created_at       DateTime     @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at       DateTime     @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at       DateTime?    @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant        Tenant              @relation(fields: [tenant_id], references: [id])
+  questionnaire VendorQuestionnaire @relation(fields: [questionnaire_id], references: [id])
+  responses     VendorResponse[]
+
+  @@index([tenant_id, questionnaire_id])
+  @@map("vendor_questions")
+}
+
+model VendorResponse {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  question_id      String    @map("question_id") @db.Uuid
+  questionnaire_id String    @map("questionnaire_id") @db.Uuid
+  response_text    String?   @map("response_text")
+  response_value   String?   @map("response_value")
+  attachments      Json?
+  responded_by     String    @map("responded_by") @db.Uuid
+  responded_at     DateTime? @map("responded_at") @db.Timestamp(6)
+  created_at       DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at       DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at       DateTime? @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  question      VendorQuestion      @relation(fields: [question_id], references: [id])
+  questionnaire VendorQuestionnaire @relation(fields: [questionnaire_id], references: [id])
+
+  @@index([questionnaire_id])
+  @@index([question_id])
+  @@map("vendor_responses")
+}
+
+model VendorContract {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String         @map("tenant_id") @db.Uuid
+  vendor_id     String         @map("vendor_id") @db.Uuid
+  contract_name String         @map("contract_name")
+  contract_type String         @map("contract_type")
+  start_date    DateTime       @map("start_date") @db.Timestamp(6)
+  end_date      DateTime       @map("end_date") @db.Timestamp(6)
+  renewal_date  DateTime?      @map("renewal_date") @db.Timestamp(6)
+  value         Decimal?       @db.Decimal(12, 2)
+  status        ContractStatus @default(ACTIVE)
+  dpa_included  Boolean        @default(false) @map("dpa_included")
+  sla_terms     Json?          @map("sla_terms")
+  document_url  String?        @map("document_url")
+  created_by    String         @map("created_by") @db.Uuid
+  created_at    DateTime       @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at    DateTime       @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at    DateTime?      @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+  vendor Vendor @relation(fields: [vendor_id], references: [id])
+
+  @@index([tenant_id, vendor_id])
+  @@index([tenant_id, status])
+  @@map("vendor_contracts")
+}
+
+model VendorScorecard {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String    @map("tenant_id") @db.Uuid
+  vendor_id        String    @map("vendor_id") @db.Uuid
+  assessment_date  DateTime  @map("assessment_date") @db.Timestamp(6)
+  security_score   Decimal?  @map("security_score") @db.Decimal(5, 2)
+  privacy_score    Decimal?  @map("privacy_score") @db.Decimal(5, 2)
+  compliance_score Decimal?  @map("compliance_score") @db.Decimal(5, 2)
+  overall_score    Decimal?  @map("overall_score") @db.Decimal(5, 2)
+  risk_level       RiskLevel @map("risk_level")
+  methodology      String?
+  details          Json?
+  created_at       DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at       DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at       DateTime? @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+  vendor Vendor @relation(fields: [vendor_id], references: [id])
+
+  @@index([tenant_id, vendor_id])
+  @@map("vendor_scorecards")
+}
+
+model VendorContact {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @map("tenant_id") @db.Uuid
+  vendor_id   String    @map("vendor_id") @db.Uuid
+  is_primary  Boolean   @default(false) @map("is_primary")
+  name        String
+  title       String?
+  email       String
+  phone       String?
+  created_at  DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at  DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at  DateTime? @map("deleted_at") @db.Timestamp(6)
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+  vendor Vendor @relation(fields: [vendor_id], references: [id])
+
+  @@index([tenant_id, vendor_id])
+  @@map("vendor_contacts")
+}
+
+model VendorCertificate {
+  id                 String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id          String                  @map("tenant_id") @db.Uuid
+  vendor_id          String                  @map("vendor_id") @db.Uuid
+  certificate_type   VendorCertificateType   @map("certificate_type")
+  status             VendorCertificateStatus @default(VALID)
+  issuer             String?
+  certificate_number String?                 @map("certificate_number")
+  issued_date        DateTime                @map("issued_date") @db.Timestamp(6)
+  expiry_date        DateTime                @map("expiry_date") @db.Timestamp(6)
+  file_url           String?                 @map("file_url")
+  notes              String?
+  created_by         String                  @map("created_by") @db.Uuid
+  created_at         DateTime                @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at         DateTime                @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at         DateTime?               @map("deleted_at") @db.Timestamp(6)
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+  vendor Vendor @relation(fields: [vendor_id], references: [id])
+
+  @@index([tenant_id, vendor_id])
+  @@index([tenant_id, status])
+  @@index([expiry_date])
+  @@map("vendor_certificates")
+}
+
+model VendorRiskAssessment {
+  id                   String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id            String           @map("tenant_id") @db.Uuid
+  vendor_id            String           @map("vendor_id") @db.Uuid
+  assessed_by_id       String?          @map("assessed_by_id") @db.Uuid
+  version              Int              @default(1)
+  inherent_likelihood  Int              @map("inherent_likelihood")
+  inherent_impact      Int              @map("inherent_impact")
+  inherent_score       Int              @map("inherent_score")
+  inherent_rating      VendorRiskRating @map("inherent_rating")
+  residual_likelihood  Int              @map("residual_likelihood")
+  residual_impact      Int              @map("residual_impact")
+  residual_score       Int              @map("residual_score")
+  residual_rating      VendorRiskRating @map("residual_rating")
+  controls_applied     String[]         @map("controls_applied")
+  notes                String?
+  reviewed_at          DateTime         @default(now()) @map("reviewed_at") @db.Timestamp(6)
+  next_review_date     DateTime?        @map("next_review_date") @db.Timestamp(6)
+  created_at           DateTime         @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at           DateTime         @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  tenant      Tenant @relation(fields: [tenant_id], references: [id])
+  vendor      Vendor @relation(fields: [vendor_id], references: [id])
+  assessed_by User?  @relation("VendorRiskAssessor", fields: [assessed_by_id], references: [id])
+
+  @@index([tenant_id, vendor_id])
+  @@map("vendor_risk_assessments")
+}
+
+model VendorComplianceMapping {
+  id               String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String                    @map("tenant_id") @db.Uuid
+  vendor_id        String                    @map("vendor_id") @db.Uuid
+  framework        VendorComplianceFramework
+  coverage_status  VendorCoverageStatus      @default(NONE) @map("coverage_status")
+  notes            String?
+  evidence_url     String?                   @map("evidence_url")
+  reviewed_at      DateTime?                 @map("reviewed_at") @db.Timestamp(6)
+  next_review_date DateTime?                 @map("next_review_date") @db.Timestamp(6)
+  created_by       String                    @map("created_by") @db.Uuid
+  created_at       DateTime                  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at       DateTime                  @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+  vendor Vendor @relation(fields: [vendor_id], references: [id])
+
+  @@unique([tenant_id, vendor_id, framework])
+  @@index([tenant_id, vendor_id])
+  @@map("vendor_compliance_mappings")
+}
+
+model VendorLifecycleEvent {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id        String    @map("tenant_id") @db.Uuid
+  vendor_id        String    @map("vendor_id") @db.Uuid
+  from_status      String?   @map("from_status")
+  to_status        String    @map("to_status")
+  triggered_by_id  String?   @map("triggered_by_id") @db.Uuid
+  notes            String?
+  occurred_at      DateTime  @default(now()) @map("occurred_at") @db.Timestamp(6)
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+  vendor Vendor @relation(fields: [vendor_id], references: [id])
+
+  @@index([tenant_id, vendor_id])
+  @@map("vendor_lifecycle_events")
+}
+
+// ============================================================
+// PLATFORM
+// ============================================================
+
+model ActivityLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String   @map("tenant_id") @db.Uuid
+  actor_id    String   @map("actor_id") @db.Uuid
+  actor_email String   @map("actor_email")
+  action      String
+  entity_type String   @map("entity_type")
+  entity_id   String   @map("entity_id") @db.Uuid
+  entity_name String?  @map("entity_name")
+  before      Json?
+  after       Json?
+  metadata    Json?
+  ip_address  String   @map("ip_address")
+  user_agent  String   @map("user_agent")
+  request_id  String   @map("request_id")
+  timestamp   DateTime @default(now()) @db.Timestamp(6)
+
+  // Relations
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+  actor  User   @relation(fields: [actor_id], references: [id])
+
+  @@index([tenant_id, entity_type, entity_id])
+  @@index([tenant_id, timestamp])
+  @@map("activity_logs")
+}
+
+model Comment {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @map("tenant_id") @db.Uuid
+  entity_type String    @map("entity_type")
+  entity_id   String    @map("entity_id") @db.Uuid
+  author_id   String    @map("author_id") @db.Uuid
+  body        String
+  parent_id   String?   @map("parent_id") @db.Uuid
+  created_at  DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at  DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at  DateTime? @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant  Tenant    @relation(fields: [tenant_id], references: [id])
+  author  User      @relation(fields: [author_id], references: [id])
+  parent  Comment?  @relation("CommentThread", fields: [parent_id], references: [id])
+  replies Comment[] @relation("CommentThread")
+
+  @@index([tenant_id, entity_type, entity_id])
+  @@map("comments")
+}
+
+model Notification {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String           @map("tenant_id") @db.Uuid
+  user_id     String           @map("user_id") @db.Uuid
+  type        NotificationType
+  title       String
+  body        String
+  entity_type String?          @map("entity_type")
+  entity_id   String?          @map("entity_id") @db.Uuid
+  is_read     Boolean          @default(false) @map("is_read")
+  read_at     DateTime?        @map("read_at") @db.Timestamp(6)
+  created_at  DateTime         @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+  user   User   @relation(fields: [user_id], references: [id])
+
+  @@index([tenant_id, user_id, is_read])
+  @@map("notifications")
+}
+
+model Tag {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id  String   @map("tenant_id") @db.Uuid
+  name       String
+  color      String?
+  created_at DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+
+  @@unique([tenant_id, name])
+  @@map("tags")
+}
+
+model CustomFieldDefinition {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @map("tenant_id") @db.Uuid
+  entity_type String    @map("entity_type")
+  field_name  String    @map("field_name")
+  field_type  FieldType @map("field_type")
+  options     Json?
+  is_required Boolean   @default(false) @map("is_required")
+  sort_order  Int       @default(0) @map("sort_order")
+  created_at  DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  tenant Tenant             @relation(fields: [tenant_id], references: [id])
+  values CustomFieldValue[]
+
+  @@index([tenant_id, entity_type])
+  @@map("custom_field_definitions")
+}
+
+model CustomFieldValue {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id     String   @map("tenant_id") @db.Uuid
+  definition_id String   @map("definition_id") @db.Uuid
+  entity_id     String   @map("entity_id") @db.Uuid
+  value         Json
+  created_at    DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at    DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  tenant     Tenant                @relation(fields: [tenant_id], references: [id])
+  definition CustomFieldDefinition @relation(fields: [definition_id], references: [id])
+
+  @@unique([definition_id, entity_id])
+  @@index([tenant_id, entity_id])
+  @@map("custom_field_values")
+}
+
+// ============================================================
+// REPORTS
+// ============================================================
+
+model Report {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String       @map("tenant_id") @db.Uuid
+  name         String
+  type         ReportType
+  format       ReportFormat
+  status       ReportStatus @default(GENERATING)
+  file_url     String?      @map("file_url")
+  parameters   Json?
+  generated_by String       @map("generated_by") @db.Uuid
+  generated_at DateTime?    @map("generated_at") @db.Timestamp(6)
+  file_size    BigInt?      @map("file_size")
+  created_at   DateTime     @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at   DateTime     @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at   DateTime?    @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+
+  @@index([tenant_id, type])
+  @@index([tenant_id, status])
+  @@map("reports")
+}
+
+// ============================================================
+// NOTIFICATION CHANNELS
+// ============================================================
+
+model NotificationChannel {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String      @map("tenant_id") @db.Uuid
+  channel_type ChannelType @map("channel_type")
+  name         String
+  config       Json?
+  is_active    Boolean     @default(true) @map("is_active")
+  created_by   String      @map("created_by") @db.Uuid
+  created_at   DateTime    @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at   DateTime    @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at   DateTime?   @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+
+  @@index([tenant_id, channel_type])
+  @@index([tenant_id, is_active])
+  @@map("notification_channels")
+}
+
+model UserNotificationPreference {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  eventKey  String   @map("event_key")
+  channels  Json     @default("[]")
+  isEnabled Boolean  @default(true) @map("is_enabled")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, eventKey])
+  @@index([tenantId, userId])
+  @@map("user_notification_preferences")
+}
+
+// ============================================================
+// CLOUD INTEGRATIONS
+// ============================================================
+
+enum IntegrationProvider {
+  AWS
+  OCI
+  ORACLE_DB
+  AZURE
+  GCP
+  CROWDSTRIKE
+  QUALYS
+  TENABLE
+  SPLUNK
+  SERVICENOW
+  SLACK
+  JIRA
+  PAGERDUTY
+  SONARQUBE
+  JENKINS
+  // legacy aliases — kept for backward compat with existing rows
+  ORACLE_CLOUD
+  ORACLE_DATABASE
+
+  @@map("integration_provider")
+}
+
+enum IntegrationStatus {
+  CONNECTED
+  DISCONNECTED
+  ERROR
+  SYNCING
+  PENDING_SETUP
+
+  @@map("integration_status")
+}
+
+enum SyncStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+
+  @@map("sync_status")
+}
+
+enum SyncType {
+  FULL
+  INCREMENTAL
+
+  @@map("sync_type")
+}
+
+model Integration {
+  id                  String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId            String              @map("tenant_id") @db.Uuid
+  provider            IntegrationProvider
+  name                String
+  externalId          String?             @map("external_id")
+  description         String?
+  status              IntegrationStatus   @default(PENDING_SETUP)
+  config              Json
+  credentialId        String?             @map("credential_id") @db.Uuid
+  lastSyncAt          DateTime?           @map("last_sync_at") @db.Timestamp(6)
+  lastSyncStatus      SyncStatus?         @map("last_sync_status")
+  lastSyncError       String?             @map("last_sync_error")
+  syncScheduleCron    String?             @map("sync_schedule_cron")
+  enabledCapabilities Json                @default("[]") @map("enabled_capabilities")
+  metadata            Json?
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamp(6)
+  createdBy           String?             @map("created_by") @db.Uuid
+  deletedAt           DateTime?           @map("deleted_at") @db.Timestamp(6)
+
+  tenant     Tenant                 @relation(fields: [tenantId], references: [id])
+  credential IntegrationCredential? @relation(fields: [credentialId], references: [id])
+  syncJobs   IntegrationSyncJob[]
+  findings   ConnectorFinding[]
+
+  @@unique([tenantId, provider, name])
+  @@index([tenantId, provider])
+  @@index([tenantId, status])
+  @@map("integrations")
+}
+
+model IntegrationCredential {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String              @map("tenant_id") @db.Uuid
+  provider       IntegrationProvider
+  label          String
+  credentialType String              @map("credential_type")
+  encryptedData  String              @map("encrypted_data") @db.Text
+  iv             String              @db.VarChar(32)
+  authTag        String              @map("auth_tag") @db.VarChar(32)
+  keyVersion     Int                 @default(1) @map("key_version")
+  expiresAt      DateTime?           @map("expires_at") @db.Timestamp(6)
+  lastUsedAt     DateTime?           @map("last_used_at") @db.Timestamp(6)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamp(6)
+  createdBy      String?             @map("created_by") @db.Uuid
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  integrations Integration[]
+
+  @@index([tenantId, provider])
+  @@map("integration_credentials")
+}
+
+model IntegrationSyncJob {
+  id                 String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId           String     @map("tenant_id") @db.Uuid
+  integrationId      String     @map("integration_id") @db.Uuid
+  syncType           SyncType   @map("sync_type")
+  status             SyncStatus @default(PENDING)
+  capabilities       Json       @default("[]")
+  startedAt          DateTime?  @map("started_at") @db.Timestamp(6)
+  completedAt        DateTime?  @map("completed_at") @db.Timestamp(6)
+  duration           Int?
+  itemsDiscovered    Int        @default(0) @map("items_discovered")
+  itemsSynced        Int        @default(0) @map("items_synced")
+  itemsFailed        Int        @default(0) @map("items_failed")
+  errorLog           Json?      @map("error_log")
+  triggeredBy        String?    @map("triggered_by") @db.Uuid
+  temporalWorkflowId String?    @map("temporal_workflow_id")
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamp(6)
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id])
+  integration Integration @relation(fields: [integrationId], references: [id])
+
+  @@index([tenantId, integrationId])
+  @@index([tenantId, status])
+  @@map("integration_sync_jobs")
+}
+
+/// Generic "raw finding from an external connector" bridge, e.g. SonarQube
+/// quality-gate issues and Jenkins post-build (Trivy/Gitleaks) results
+/// ingested via webhook into the GRC findings register. Not CSPM-specific —
+/// see IntegrationWebhooksController.
+model ConnectorFinding {
+  id                  String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId            String          @map("tenant_id") @db.Uuid
+  integrationId       String          @map("integration_id") @db.Uuid
+  externalId          String          @map("external_id")
+  title               String
+  description         String?         @db.Text
+  severity            FindingSeverity
+  source              String
+  category            String?
+  resourceId          String?         @map("resource_id")
+  recommendation      String?         @db.Text
+  complianceFramework String?         @map("compliance_framework")
+  complianceControl   String?         @map("compliance_control")
+  rawData             Json?           @map("raw_data")
+  status              String          @default("ACTIVE")
+  findingId           String?         @map("finding_id") @db.Uuid
+  controlId           String?         @map("control_id") @db.Uuid
+  firstSeenAt         DateTime        @map("first_seen_at") @db.Timestamp(6)
+  lastSeenAt          DateTime        @map("last_seen_at") @db.Timestamp(6)
+  resolvedAt          DateTime?       @map("resolved_at") @db.Timestamp(6)
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamp(6)
+  dedupeKey           String?         @map("dedupe_key")
+  confidence          Int             @default(100) @map("confidence")
+
+  tenant        Tenant      @relation(fields: [tenantId], references: [id])
+  integration   Integration @relation(fields: [integrationId], references: [id])
+  linkedFinding Finding?    @relation(fields: [findingId], references: [id])
+  control       Control?    @relation(fields: [controlId], references: [id])
+
+  @@unique([tenantId, integrationId, externalId])
+  @@index([tenantId, severity, status])
+  @@index([tenantId, integrationId])
+  @@map("connector_findings")
+}
+
+// =============================================================================
+// Administration: Workflows + Templates
+// =============================================================================
+//
+// Both surfaces ship in v10 (alongside RBAC write paths). They are tenant-
+// scoped and FORCE RLS via the same `_setup_tenant_rls` migration helper as
+// every other tenant table — see `scripts/audit-rls-schema-drift.sql` for
+// the audit script and `migrations/20260320000001_add_rls_policies` for the
+// helper. New tables MUST be added there as well.
+
+/// Tenant-authored automation: trigger → ordered list of steps.
+///
+/// `steps` is intentionally a free-form JSON array so the workflow builder
+/// can evolve without schema migrations. Each step object should carry its
+/// own `id`, `type` (one of: approval, notification, task, transition,
+/// http_call, wait), and `config`. Validation lives in the DTO layer.
+///
+/// `trigger` is a string column instead of an enum because triggers are
+/// product-defined and we want admins to be able to wire to a new event
+/// without a deploy. The catalogue of currently-handled triggers lives in
+/// `apps/api/src/modules/workflows/workflow-triggers.ts`.
+model Workflow {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  name        String
+  description String?  @db.Text
+  trigger     String   @default("manual")
+  steps       Json     @default("[]")
+  isActive    Boolean  @default(true) @map("is_active")
+  runCount    Int      @default(0) @map("run_count")
+  lastRunAt   DateTime? @map("last_run_at") @db.Timestamp(6)
+  lastRunStatus String? @map("last_run_status")
+  createdBy   String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamp(6)
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  executions WorkflowExecution[]
+
+  @@index([tenantId])
+  @@index([tenantId, isActive])
+  @@index([tenantId, trigger])
+  @@map("workflows")
+}
+
+/// Persistent record of a single workflow run.
+///
+/// One row per `POST /:id/run` (manual) or per dispatched event-trigger
+/// fire. The runner uses BullMQ (`workflow-execution` queue) to drive
+/// step processing and updates this row's `status` + `stepsLog` as the
+/// run progresses. Stays in `running` while async / waiting; transitions
+/// to `completed` or `failed` at end-of-run.
+///
+/// RLS: forced — tenant_id ties every row to its tenant and the worker
+/// must `set_current_tenant(uuid)` before any DB read/write.
+model WorkflowExecution {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  workflowId     String    @map("workflow_id") @db.Uuid
+  triggerType    String    @map("trigger_type")
+  triggerPayload Json      @map("trigger_payload")
+  status         String    @default("pending")
+  stepsLog       Json      @default("[]") @map("steps_log")
+  startedAt      DateTime? @map("started_at") @db.Timestamp(6)
+  completedAt    DateTime? @map("completed_at") @db.Timestamp(6)
+  errorMessage   String?   @map("error_message")
+  createdBy      String?   @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+
+  workflow Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, workflowId])
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@map("workflow_executions")
+}
+
+/// Tenant-authored content templates (policy starters, evidence-request
+/// boilerplate, finding-response language, questionnaire bundles).
+///
+/// `content` is JSON so the same model serves rich-text starters, JSON
+/// questionnaire structures, and email/markdown templates. Validation +
+/// shape per category is enforced at the service layer.
+model Template {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  name        String
+  category    String   @default("general")
+  description String?  @db.Text
+  content     Json     @default("{}")
+  variables   Json     @default("[]")
+  tags        Json     @default("[]")
+  isActive    Boolean  @default(true) @map("is_active")
+  usageCount  Int      @default(0) @map("usage_count")
+  createdBy   String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamp(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([tenantId, category])
+  @@index([tenantId, isActive])
+  @@map("templates")
+}
+
+/// Tenant-authored audit samples — populations selected for testing
+/// during a fieldwork phase. The samples themselves are stored as a
+/// JSONB array of `{ entityType, entityId, label }` objects so the
+/// same model serves controls (test population), evidence (review
+/// population), users (access review), etc.
+///
+/// `seed` is persisted so a "regenerate" call with the same seed
+/// produces an identical sample — required for audit-trail
+/// reproducibility (auditors can re-derive what was looked at).
+model AuditSample {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  auditId         String   @map("audit_id") @db.Uuid
+  requestId       String?  @map("request_id") @db.Uuid
+  populationSize  Int      @map("population_size")
+  sampleSize      Int      @map("sample_size")
+  samplingMethod  String   @default("RANDOM") @map("sampling_method")
+  // entityType the sample was drawn from (CONTROL | EVIDENCE | USER | TRANSACTION | CUSTOM)
+  entityType      String   @map("entity_type")
+  // Deterministic seed for the random draw. Same (population, seed) ⇒ same sample.
+  seed            String?
+  samples         Json     @default("[]")
+  notes           String?  @db.Text
+  createdBy       String?  @map("created_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, auditId])
+  @@map("audit_samples")
+}
+
+/// Auditor-requested retest of a finding. After remediation is
+/// claimed, an auditor opens a retest record so the platform can
+/// orchestrate the verification — running the related control test,
+/// gathering fresh evidence, and recording pass/fail. The retest
+/// chain is a permanent audit-trail artifact, never deleted.
+///
+/// Status lifecycle: pending → in_progress → (passed | failed | cancelled).
+/// `result` is JSONB so handlers can attach test outputs, evidence
+/// references, control health snapshots, etc., without schema churn.
+///
+/// RLS: forced — every read/write must be tenant-scoped (the
+/// migration installs `tenant_isolation` policies on this table).
+model AuditRetest {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  auditId        String    @map("audit_id") @db.Uuid
+  findingId      String    @map("finding_id") @db.Uuid
+  requestedBy    String?   @map("requested_by") @db.Uuid
+  assigneeUserId String?   @map("assignee_user_id") @db.Uuid
+  reason         String?   @db.Text
+  // pending | in_progress | passed | failed | cancelled
+  status         String    @default("pending")
+  result         Json?
+  requestedAt    DateTime  @default(now()) @map("requested_at") @db.Timestamp(6)
+  completedAt    DateTime? @map("completed_at") @db.Timestamp(6)
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  audit   Audit   @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  finding Finding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, auditId])
+  @@index([tenantId, findingId])
+  @@index([tenantId, status])
+  @@map("audit_retests")
+}
+
+// =============================================================================
+// Asset Management — Enterprise Asset Register
+// =============================================================================
+
+enum AssetType {
+  COMPUTE_INSTANCE
+  CONTAINER_PLATFORM
+  STORAGE_DATABASE
+  VIRTUAL_NETWORK
+  SERVERLESS_FUNCTION
+  MONITORING_LOGGING
+  KEY_MANAGEMENT
+  MOBILE_DEVICE
+  IDENTITY_USER
+  IDENTITY_ROLE
+  IDENTITY_GROUP
+  CODE_REPO
+
+  @@map("asset_type")
+}
+
+enum AssetStatus {
+  DRAFT
+  ACTIVE
+  IN_SERVICE
+  MAINTENANCE
+  SUSPENDED
+  DECOMMISSION_PLANNED
+  RETIRED
+  ARCHIVED
+
+  @@map("asset_status")
+}
+
+enum AssetClassification {
+  PUBLIC
+  INTERNAL
+  CONFIDENTIAL
+  RESTRICTED
+  HIGHLY_RESTRICTED
+
+  @@map("asset_classification")
+}
+
+enum CIARating {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+
+  @@map("cia_rating")
+}
+
+enum AccountIdentityType {
+  ASSIGN_EMPLOYEE
+  NON_PERSONNEL
+  EXTERNAL_CONTRACTOR
+
+  @@map("account_identity_type")
+}
+
+enum AssetEnvironment {
+  DEVELOPMENT
+  TEST
+  UAT
+  PRODUCTION
+
+  @@map("asset_environment")
+}
+
+enum AssetRelationshipType {
+  PARENT_OF
+  CHILD_OF
+  DEPENDS_ON
+  CONNECTED_TO
+  HOSTED_ON
+  PROTECTS
+  USES
+  MANAGED_BY
+
+  @@map("asset_relationship_type")
+}
+
+/// Enterprise Asset Register — the single source of truth for every
+/// technology and information asset managed by the tenant.
+///
+/// Covers cloud resources (AWS/Azure/GCP), code repositories, mobile
+/// devices, identity entities, and any manually-added asset.
+///
+/// CIA ratings drive automatic business-criticality scoring.
+/// risk_id wires the asset directly into the risk register.
+/// asset_type drives UI routing (/asset-management/<type>).
+model Asset {
+  id                    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id             String               @map("tenant_id") @db.Uuid
+  resource_id           String               @map("resource_id")            // External identifier (ARN, repo ID, device serial, etc.)
+  resource_name         String               @map("resource_name")
+  asset_type            AssetType            @map("asset_type")
+  asset_status          AssetStatus          @default(ACTIVE) @map("asset_status")
+  source                String?                                             // Cloud provider or tool name (AWS, GitHub, WatchDog…)
+  region                String?
+  description           String?              @db.Text
+  link                  String?                                             // Hyperlink (Code Repo, SaaS URLs)
+  resource_type         String?              @map("resource_type")          // E.g. Device type for MOBILE_DEVICE
+  serial_number         String?              @map("serial_number")
+
+  // ── Ownership ─────────────────────────────────────────────────────────
+  owner_user_id         String?              @map("owner_user_id") @db.Uuid
+  technical_owner_id    String?              @map("technical_owner_id") @db.Uuid
+  custodian_id          String?              @map("custodian_id") @db.Uuid
+  assigned_employee_id  String?              @map("assigned_employee_id") @db.Uuid
+  account_identity_type AccountIdentityType? @default(EXTERNAL_CONTRACTOR) @map("account_identity_type")
+  department            String?
+  business_unit_id      String?              @map("business_unit_id") @db.Uuid
+  cost_center           String?              @map("cost_center")
+  project_name          String?              @map("project_name")
+  business_process      String?              @map("business_process")  @db.Text
+  critical_service      String?              @map("critical_service")  @db.Text
+
+  // ── Vendor Information ────────────────────────────────────────────────
+  vendor_name           String?              @map("vendor_name")
+  supplier_name         String?              @map("supplier_name")
+  msp_name              String?              @map("msp_name")
+
+  // ── Classification & CIA ──────────────────────────────────────────────
+  classification        AssetClassification? @default(INTERNAL)
+  environment           AssetEnvironment?
+  is_critical_data      Boolean              @default(false) @map("is_critical_data")
+  is_monitoring_enabled Boolean              @default(true)  @map("is_monitoring_enabled")
+  is_ignored            Boolean              @default(false) @map("is_ignored")
+  confidentiality_level CIARating?           @map("confidentiality_level")
+  integrity_level       CIARating?           @map("integrity_level")
+  availability_level    CIARating?           @map("availability_level")
+  criticality_score     Int?                 @map("criticality_score")  // 0–12 auto-computed from CIA
+
+  // ── Technical Details ────────────────────────────────────────────────
+  hostname              String?
+  ip_address            String?              @map("ip_address")
+  mac_address           String?              @map("mac_address")
+  operating_system      String?              @map("operating_system")
+  os_version            String?              @map("os_version")
+  database_name         String?              @map("database_name")
+  cloud_provider        String?              @map("cloud_provider")
+  location              String?                                         // Physical location / data center
+
+  // ── Risk Linkage (primary FK, kept for backward compat) ──────────────
+  risk_id               String?              @map("risk_id") @db.Uuid
+
+  // ── Financial / Lifecycle ────────────────────────────────────────────
+  purchase_cost         Decimal?             @map("purchase_cost") @db.Decimal(18, 2)
+  annual_cost           Decimal?             @map("annual_cost") @db.Decimal(18, 2)
+  license_cost          Decimal?             @map("license_cost") @db.Decimal(18, 2)
+  renewal_date          DateTime?            @map("renewal_date") @db.Timestamp(6)
+  acquisition_date      DateTime?            @map("acquisition_date") @db.Timestamp(6)
+  go_live_date          DateTime?            @map("go_live_date") @db.Timestamp(6)
+  last_review_date      DateTime?            @map("last_review_date") @db.Timestamp(6)
+  next_review_date      DateTime?            @map("next_review_date") @db.Timestamp(6)
+  retirement_date       DateTime?            @map("retirement_date") @db.Timestamp(6)
+
+  // ── Extensibility ─────────────────────────────────────────────────────
+  tags                  Json                 @default("[]")
+  extra_data            Json?                @map("extra_data")
+
+  // ── Audit Trail ───────────────────────────────────────────────────────
+  version               Int                  @default(1)
+  created_by            String?              @map("created_by") @db.Uuid
+  updated_by            String?              @map("updated_by") @db.Uuid
+  created_at            DateTime             @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at            DateTime             @updatedAt @map("updated_at") @db.Timestamp(6)
+  deleted_at            DateTime?            @map("deleted_at") @db.Timestamp(6)
+
+  // Relations
+  tenant               Tenant               @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  owner                User?                @relation("AssetOwner", fields: [owner_user_id], references: [id])
+  technical_owner      User?                @relation("AssetTechnicalOwner", fields: [technical_owner_id], references: [id])
+  custodian            User?                @relation("AssetCustodian", fields: [custodian_id], references: [id])
+  assigned_employee    User?                @relation("AssetEmployee", fields: [assigned_employee_id], references: [id])
+  linked_risk          Risk?                @relation(fields: [risk_id], references: [id])
+  business_unit        BusinessUnit?        @relation(fields: [business_unit_id], references: [id])
+  asset_controls       AssetControl[]
+  asset_risks          AssetRisk[]
+  asset_policies       AssetPolicy[]
+  relationships_from   AssetRelationship[]  @relation("AssetRelFrom")
+  relationships_to     AssetRelationship[]  @relation("AssetRelTo")
+  audit_logs           AssetAuditLog[]
+
+  @@unique([tenant_id, asset_type, resource_id])
+  @@index([tenant_id, asset_type])
+  @@index([tenant_id, asset_status])
+  @@index([tenant_id, source])
+  @@index([tenant_id, owner_user_id])
+  @@index([tenant_id, deleted_at])
+  @@index([tenant_id, classification])
+  @@index([tenant_id, is_critical_data])
+  @@index([tenant_id, next_review_date])
+  @@map("assets")
+}
+
+model AssetControl {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id  String   @map("tenant_id") @db.Uuid
+  asset_id   String   @map("asset_id") @db.Uuid
+  control_id String   @map("control_id") @db.Uuid
+  linked_at  DateTime @default(now()) @map("linked_at") @db.Timestamp(6)
+  linked_by  String   @map("linked_by") @db.Uuid
+
+  tenant  Tenant  @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  asset   Asset   @relation(fields: [asset_id], references: [id], onDelete: Cascade)
+  control Control @relation(fields: [control_id], references: [id], onDelete: Cascade)
+
+  @@unique([asset_id, control_id])
+  @@index([tenant_id, asset_id])
+  @@index([tenant_id, control_id])
+  @@map("asset_controls")
+}
+
+/// Many-to-many: Asset ↔ Risk (allows multiple risks per asset)
+model AssetRisk {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id String   @map("tenant_id") @db.Uuid
+  asset_id  String   @map("asset_id") @db.Uuid
+  risk_id   String   @map("risk_id") @db.Uuid
+  linked_at DateTime @default(now()) @map("linked_at") @db.Timestamp(6)
+  linked_by String   @map("linked_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  asset  Asset  @relation(fields: [asset_id], references: [id], onDelete: Cascade)
+  risk   Risk   @relation(fields: [risk_id], references: [id], onDelete: Cascade)
+
+  @@unique([asset_id, risk_id])
+  @@index([tenant_id, asset_id])
+  @@index([tenant_id, risk_id])
+  @@map("asset_risks")
+}
+
+/// Many-to-many: Asset ↔ Policy/Procedure document
+model AssetPolicy {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id  String   @map("tenant_id") @db.Uuid
+  asset_id   String   @map("asset_id") @db.Uuid
+  policy_id  String   @map("policy_id") @db.Uuid
+  linked_at  DateTime @default(now()) @map("linked_at") @db.Timestamp(6)
+  linked_by  String   @map("linked_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  asset  Asset  @relation(fields: [asset_id], references: [id], onDelete: Cascade)
+
+  @@unique([asset_id, policy_id])
+  @@index([tenant_id, asset_id])
+  @@index([tenant_id, policy_id])
+  @@map("asset_policies")
+}
+
+/// Directed graph of asset-to-asset relationships
+model AssetRelationship {
+  id                String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id         String                @map("tenant_id") @db.Uuid
+  from_asset_id     String                @map("from_asset_id") @db.Uuid
+  to_asset_id       String                @map("to_asset_id") @db.Uuid
+  relationship_type AssetRelationshipType @map("relationship_type")
+  description       String?               @db.Text
+  created_by        String                @map("created_by") @db.Uuid
+  created_at        DateTime              @default(now()) @map("created_at") @db.Timestamp(6)
+
+  from_asset Asset @relation("AssetRelFrom", fields: [from_asset_id], references: [id], onDelete: Cascade)
+  to_asset   Asset @relation("AssetRelTo",   fields: [to_asset_id],   references: [id], onDelete: Cascade)
+
+  @@unique([from_asset_id, to_asset_id, relationship_type])
+  @@index([tenant_id, from_asset_id])
+  @@index([tenant_id, to_asset_id])
+  @@map("asset_relationships")
+}
+
+/// Immutable field-level change audit log for all asset mutations
+model AssetAuditLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String   @map("tenant_id") @db.Uuid
+  asset_id    String   @map("asset_id") @db.Uuid
+  action      String                        // created | updated | archived | restored | deleted | control_linked | risk_linked | policy_linked
+  field_name  String?  @map("field_name")   // null for whole-record events (created, deleted)
+  old_value   String?  @map("old_value") @db.Text
+  new_value   String?  @map("new_value") @db.Text
+  actor_id    String   @map("actor_id") @db.Uuid
+  actor_email String   @map("actor_email")
+  ip_address  String?  @map("ip_address")
+  created_at  DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  asset Asset @relation(fields: [asset_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, asset_id])
+  @@index([tenant_id, created_at])
+  @@map("asset_audit_logs")
+}
+
+/// Platform-wide email suppression list. Bounce / complaint rows are
+/// global (tenant_id IS NULL) so a hard bounce on tenant A's send does
+/// not let tenant B keep retrying the same recipient — sender
+/// reputation is shared. `manual_unsubscribe` rows are tenant-scoped:
+/// a user opting out of tenant A's mail does not affect tenant B.
+///
+/// Service-layer queries (EmailSuppressionService) enforce the
+/// per-tenant read scoping for `manual_unsubscribe` rows; bounce /
+/// complaint rows are never returned to tenant code. There is no RLS
+/// policy on this table by design.
+model EmailSuppression {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id  String?  @map("tenant_id") @db.Uuid
+  // Always written lowercase. The unique index uses LOWER(email) so
+  // case-variant duplicates are still rejected.
+  email      String
+  // bounce | complaint | manual_unsubscribe
+  reason     String
+  details    Json?
+  created_at DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  @@unique([email])
+  @@index([tenant_id])
+  @@map("email_suppressions")
+}
+
+// =============================================================================
+// CONTROL TESTING MODULE
+// =============================================================================
+//
+// Three-layer design:
+//   ControlTestPlan       — template defining what to test and how
+//   ControlTestExecution  — a concrete test run against a control
+//   ControlTestEvidence   — files uploaded to support an execution
+//   ControlTestFinding    — deficiencies surfaced by a failed execution
+//   ControlTestReviewLog  — immutable audit trail of every action on an execution
+//
+// Status values are String columns (not DB enums) so the DTO layer
+// evolves independently of schema migrations. See DTOs for valid values.
+
+/// Test plan template — defines the test procedure, schedule, and
+/// ownership for a repeating control test. Zero or more executions
+/// can be spawned from one plan; standalone executions (plan_id=null)
+/// are also supported for ad-hoc testing.
+model ControlTestPlan {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id   String    @map("tenant_id") @db.Uuid
+  plan_code   String    @map("plan_code")       // TCP-0001
+  name        String
+  description String?   @db.Text
+  control_id  String    @map("control_id") @db.Uuid
+
+  // Classification
+  plan_type   String    @map("plan_type")       // DESIGN_EFFECTIVENESS | OPERATIONAL_EFFECTIVENESS | etc.
+  frequency   String                            // ONE_TIME | MONTHLY | QUARTERLY | SEMI_ANNUAL | ANNUAL | CUSTOM
+
+  // Ownership
+  tester_id   String?   @map("tester_id") @db.Uuid
+  reviewer_id String?   @map("reviewer_id") @db.Uuid
+  approver_id String?   @map("approver_id") @db.Uuid
+
+  // Scheduling
+  planned_start  DateTime? @map("planned_start") @db.Timestamp(6)
+  planned_end    DateTime? @map("planned_end") @db.Timestamp(6)
+  next_scheduled DateTime? @map("next_scheduled") @db.Timestamp(6)
+  sla_days       Int?      @map("sla_days")
+
+  // Test procedure
+  objective          String?  @db.Text
+  scope              String?  @db.Text
+  preconditions      String?  @db.Text
+  steps              Json     @default("[]")    // array of {id,order,description,expectedResult}
+  expected_result    String?  @map("expected_result") @db.Text
+  pass_criteria      String?  @map("pass_criteria") @db.Text
+  fail_criteria      String?  @map("fail_criteria") @db.Text
+  acceptance_threshold Decimal? @map("acceptance_threshold") @db.Decimal(5, 2)
+
+  // Sampling
+  sampling_method  String?  @map("sampling_method")
+  population_size  Int?     @map("population_size")
+  sample_size      Int?     @map("sample_size")
+  sample_selection Json?    @map("sample_selection")
+  sampling_notes   String?  @map("sampling_notes") @db.Text
+
+  // Status: DRAFT | ACTIVE | ARCHIVED
+  status String @default("DRAFT")
+
+  // Extended fields: department, businessUnit, frameworkId, vendorId, assetId, tags, etc.
+  metadata Json @default("{}")
+
+  created_at DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+  created_by String    @map("created_by") @db.Uuid
+  updated_by String    @map("updated_by") @db.Uuid
+  deleted_at DateTime? @map("deleted_at") @db.Timestamp(6)
+  version    Int       @default(1)
+
+  // Relations
+  tenant     Tenant                 @relation(fields: [tenant_id], references: [id])
+  control    Control                @relation(fields: [control_id], references: [id])
+  tester     User?                  @relation("TestPlanTester", fields: [tester_id], references: [id])
+  reviewer   User?                  @relation("TestPlanReviewer", fields: [reviewer_id], references: [id])
+  approver   User?                  @relation("TestPlanApprover", fields: [approver_id], references: [id])
+  executions ControlTestExecution[]
+
+  @@unique([tenant_id, plan_code])
+  @@index([tenant_id])
+  @@index([tenant_id, control_id])
+  @@index([tenant_id, status])
+  @@map("control_test_plans")
+}
+
+/// A single execution (run) of a control test — either spawned from
+/// a plan or created standalone. Carries the full workflow lifecycle
+/// from PLANNED through CLOSED, with reviewer approval required.
+model ControlTestExecution {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String    @map("tenant_id") @db.Uuid
+  execution_code String    @map("execution_code")  // TCE-0001
+  plan_id        String?   @map("plan_id") @db.Uuid
+  control_id     String    @map("control_id") @db.Uuid
+
+  // Denormalized at execution time from plan (stable historical record)
+  plan_type      String    @map("plan_type")
+
+  // Ownership for this run (may differ from plan defaults)
+  tester_id   String?   @map("tester_id") @db.Uuid
+  reviewer_id String?   @map("reviewer_id") @db.Uuid
+  approver_id String?   @map("approver_id") @db.Uuid
+
+  // Workflow status: PLANNED | ASSIGNED | IN_PROGRESS | PENDING_REVIEW | APPROVED | REJECTED | CLOSED | CANCELLED
+  status String @default("PLANNED")
+
+  // Test results
+  result           String?   // PASS | FAIL | PARTIALLY_EFFECTIVE | INEFFECTIVE | NOT_APPLICABLE | DEFERRED
+  observation      String?   @db.Text
+  root_cause       String?   @map("root_cause") @db.Text
+  recommendations  String?   @db.Text
+  comments         String?   @db.Text
+
+  // Effectiveness scoring
+  design_effectiveness      String?  @map("design_effectiveness")      // EFFECTIVE | PARTIALLY_EFFECTIVE | INEFFECTIVE | NOT_ASSESSED
+  operational_effectiveness String?  @map("operational_effectiveness") // EFFECTIVE | PARTIALLY_EFFECTIVE | INEFFECTIVE | NOT_ASSESSED
+  overall_score             String?  @map("overall_score")             // EXCELLENT | GOOD | FAIR | POOR | FAILED | NOT_ASSESSED
+  effectiveness_pct         Decimal? @map("effectiveness_pct") @db.Decimal(5, 2)
+
+  // Dates
+  planned_start DateTime? @map("planned_start") @db.Timestamp(6)
+  planned_end   DateTime? @map("planned_end") @db.Timestamp(6)
+  actual_start  DateTime? @map("actual_start") @db.Timestamp(6)
+  actual_end    DateTime? @map("actual_end") @db.Timestamp(6)
+  submitted_at  DateTime? @map("submitted_at") @db.Timestamp(6)
+  reviewed_at   DateTime? @map("reviewed_at") @db.Timestamp(6)
+  approved_at   DateTime? @map("approved_at") @db.Timestamp(6)
+
+  // Sampling (copied from plan or overridden per run)
+  sampling_method  String?  @map("sampling_method")
+  population_size  Int?     @map("population_size")
+  sample_size      Int?     @map("sample_size")
+  sample_selection Json?    @map("sample_selection")
+  sampling_notes   String?  @map("sampling_notes") @db.Text
+
+  // Retesting chain
+  is_retest             Boolean @default(false)  @map("is_retest")
+  original_execution_id String? @map("original_execution_id") @db.Uuid
+  retest_reason         String? @map("retest_reason") @db.Text
+
+  // Extended: department, businessUnit, frameworkId, vendorId, assetId, tags, notesForReviewer, etc.
+  metadata Json @default("{}")
+
+  created_at DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+  created_by String    @map("created_by") @db.Uuid
+  updated_by String    @map("updated_by") @db.Uuid
+  deleted_at DateTime? @map("deleted_at") @db.Timestamp(6)
+  version    Int       @default(1)
+
+  // Relations
+  tenant             Tenant                 @relation(fields: [tenant_id], references: [id])
+  plan               ControlTestPlan?       @relation(fields: [plan_id], references: [id])
+  control            Control                @relation(fields: [control_id], references: [id])
+  tester             User?                  @relation("TestExecTester", fields: [tester_id], references: [id])
+  reviewer           User?                  @relation("TestExecReviewer", fields: [reviewer_id], references: [id])
+  approver           User?                  @relation("TestExecApprover", fields: [approver_id], references: [id])
+  original_execution ControlTestExecution?  @relation("RetestChain", fields: [original_execution_id], references: [id])
+  retests            ControlTestExecution[] @relation("RetestChain")
+  evidence           ControlTestEvidence[]
+  test_findings      ControlTestFinding[]
+  review_logs        ControlTestReviewLog[]
+
+  @@unique([tenant_id, execution_code])
+  @@index([tenant_id])
+  @@index([tenant_id, control_id])
+  @@index([tenant_id, status])
+  @@index([tenant_id, result])
+  @@index([tenant_id, plan_id])
+  @@map("control_test_executions")
+}
+
+/// Evidence file linked to a test execution.
+/// Metadata includes file integrity checks (hash stored in `metadata.sha256`).
+model ControlTestEvidence {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String    @map("tenant_id") @db.Uuid
+  execution_id    String    @map("execution_id") @db.Uuid
+
+  file_name       String    @map("file_name")
+  file_type       String    @map("file_type")       // MIME type
+  file_size_bytes BigInt    @map("file_size_bytes")
+  storage_key     String    @map("storage_key")     // S3 / object-store key
+  // DOCUMENT | SCREENSHOT | SYSTEM_LOG | REPORT | IMAGE | VIDEO | API_RESPONSE | OTHER
+  evidence_type   String    @map("evidence_type")
+  description     String?   @db.Text
+  notes           String?   @db.Text
+
+  uploaded_by_id  String    @map("uploaded_by_id") @db.Uuid
+
+  created_at      DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  created_by      String    @map("created_by") @db.Uuid
+
+  // Relations
+  tenant      Tenant               @relation(fields: [tenant_id], references: [id])
+  execution   ControlTestExecution @relation(fields: [execution_id], references: [id])
+  uploaded_by User                 @relation(fields: [uploaded_by_id], references: [id])
+
+  @@index([tenant_id, execution_id])
+  @@map("control_test_evidence")
+}
+
+/// A deficiency finding raised from a failed control test execution.
+/// Linked back to the execution and to the parent control.
+/// Auto-created when execution.result is FAIL or INEFFECTIVE.
+model ControlTestFinding {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String         @map("tenant_id") @db.Uuid
+  execution_id String         @map("execution_id") @db.Uuid
+  control_id   String         @map("control_id") @db.Uuid
+
+  title         String
+  description   String?       @db.Text
+  severity      FindingSeverity
+  status        FindingStatus  @default(OPEN)
+  root_cause    String?        @map("root_cause") @db.Text
+  recommendation String?       @db.Text
+
+  owner_id     String?   @map("owner_id") @db.Uuid
+  due_date     DateTime? @map("due_date") @db.Timestamp(6)
+  resolved_at  DateTime? @map("resolved_at") @db.Timestamp(6)
+
+  metadata     Json      @default("{}")
+  created_at   DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at   DateTime  @updatedAt @map("updated_at") @db.Timestamp(6)
+  created_by   String    @map("created_by") @db.Uuid
+  updated_by   String    @map("updated_by") @db.Uuid
+
+  // Relations
+  tenant    Tenant               @relation(fields: [tenant_id], references: [id])
+  execution ControlTestExecution @relation(fields: [execution_id], references: [id])
+  control   Control              @relation(fields: [control_id], references: [id])
+  owner     User?                @relation(fields: [owner_id], references: [id])
+
+  @@index([tenant_id, execution_id])
+  @@index([tenant_id, control_id])
+  @@index([tenant_id, severity, status])
+  @@map("control_test_findings")
+}
+
+/// Immutable audit-trail log — one row per significant action on an
+/// execution (start, submit, approve, reject, evidence upload, etc.).
+/// Rows are never updated or deleted.
+model ControlTestReviewLog {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String   @map("tenant_id") @db.Uuid
+  execution_id String   @map("execution_id") @db.Uuid
+
+  // CREATED | ASSIGNED | STARTED | EVIDENCE_ADDED | SUBMITTED |
+  // APPROVED | REJECTED | RETURNED | CLOSED | CANCELLED | RETESTED
+  action          String
+  actor_id        String  @map("actor_id") @db.Uuid
+  comments        String? @db.Text
+  previous_status String? @map("previous_status")
+  new_status      String? @map("new_status")
+  metadata        Json    @default("{}")
+
+  created_at DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  tenant    Tenant               @relation(fields: [tenant_id], references: [id])
+  execution ControlTestExecution @relation(fields: [execution_id], references: [id])
+  actor     User                 @relation(fields: [actor_id], references: [id])
+
+  @@index([tenant_id, execution_id])
+  @@index([tenant_id, created_at])
+  @@map("control_test_review_logs")
+}
+
+// =============================================================================
+// IAM — Identity & Access Management
+// =============================================================================
+
+enum IamUserStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+  LOCKED
+  DISABLED
+  OFFBOARDED
+  ARCHIVED
+
+  @@map("iam_user_status")
+}
+
+enum AccountType {
+  STANDARD
+  PRIVILEGED
+  SERVICE
+  EXTERNAL
+  CONTRACTOR
+
+  @@map("account_type")
+}
+
+enum AuthMethod {
+  LOCAL
+  SSO
+  LDAP
+  SAML
+  OIDC
+  OAUTH2
+
+  @@map("auth_method")
+}
+
+enum ApprovalRequestType {
+  USER_CREATION
+  ROLE_CHANGE
+  PERMISSION_REQUEST
+  TEMPORARY_ACCESS
+  PRIVILEGED_ACCESS
+  USER_DEACTIVATION
+  USER_REACTIVATION
+  ACCESS_EXTENSION
+
+  @@map("approval_request_type")
+}
+
+enum ApprovalRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  ESCALATED
+  EXPIRED
+
+  @@map("approval_request_status")
+}
+
+enum AccessReviewCycle {
+  MONTHLY
+  QUARTERLY
+  SEMI_ANNUAL
+  ANNUAL
+  AD_HOC
+
+  @@map("access_review_cycle")
+}
+
+enum AccessReviewStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  OVERDUE
+
+  @@map("access_review_status")
+}
+
+enum AccessReviewDecision {
+  PENDING
+  CERTIFIED
+  REVOKED
+  ESCALATED
+  MODIFIED
+
+  @@map("access_review_decision")
+}
+
+// ── Department ────────────────────────────────────────────────────────────────
+// Fine-grained department hierarchy separate from BusinessUnit. Departments
+// are IAM-scoped; BusinessUnits serve the GRC module (risks, audits, assets).
+model Department {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String   @map("tenant_id") @db.Uuid
+  name         String
+  code         String?
+  description  String?  @db.Text
+  parent_id    String?  @map("parent_id") @db.Uuid
+  head_user_id String?  @map("head_user_id") @db.Uuid
+  cost_center  String?  @map("cost_center")
+  is_active    Boolean  @default(true) @map("is_active")
+  created_at   DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at   DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  tenant        Tenant         @relation(fields: [tenant_id], references: [id])
+  parent        Department?    @relation("DeptHierarchy", fields: [parent_id], references: [id])
+  children      Department[]   @relation("DeptHierarchy")
+  head          User?          @relation("DeptHead", fields: [head_user_id], references: [id])
+  user_profiles UserProfile[]
+
+  @@unique([tenant_id, code])
+  @@index([tenant_id])
+  @@map("departments")
+}
+
+// ── UserProfile ───────────────────────────────────────────────────────────────
+// Extended profile fields beyond the core User row. One-to-one with User.
+// Stores org info, auth preferences, and account metadata.
+model UserProfile {
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id          String      @unique @map("user_id") @db.Uuid
+  tenant_id        String      @map("tenant_id") @db.Uuid
+
+  // Personal contact
+  display_name     String?     @map("display_name")
+  phone            String?
+  mobile           String?
+
+  // Organization
+  employee_number  String?     @map("employee_number")
+  department_id    String?     @map("department_id") @db.Uuid
+  designation      String?
+  division         String?
+  cost_center      String?     @map("cost_center")
+  manager_id       String?     @map("manager_id") @db.Uuid
+  office_location  String?     @map("office_location")
+  country          String?
+  region           String?
+
+  // Account metadata
+  account_type     AccountType @default(STANDARD) @map("account_type")
+  iam_status       IamUserStatus @default(ACTIVE) @map("iam_status")
+  password_expiry_at DateTime?  @map("password_expiry_at") @db.Timestamp(6)
+  login_attempts   Int         @default(0) @map("login_attempts")
+  last_password_change DateTime? @map("last_password_change") @db.Timestamp(6)
+
+  // Authentication preferences
+  auth_method      AuthMethod  @default(LOCAL) @map("auth_method")
+  identity_provider String?    @map("identity_provider")
+  session_timeout  Int         @default(3600) @map("session_timeout")
+
+  created_at       DateTime    @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at       DateTime    @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  user       User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  tenant     Tenant      @relation(fields: [tenant_id], references: [id])
+  department Department? @relation(fields: [department_id], references: [id])
+  manager    User?       @relation("ProfileManager", fields: [manager_id], references: [id])
+
+  @@index([tenant_id])
+  @@index([tenant_id, department_id])
+  @@index([tenant_id, iam_status])
+  @@map("user_profiles")
+}
+
+// ── UserSession ───────────────────────────────────────────────────────────────
+// Active session tracking for concurrent-session enforcement + forced logout.
+model UserSession {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id        String    @map("user_id") @db.Uuid
+  tenant_id      String    @map("tenant_id") @db.Uuid
+  session_token  String    @unique @map("session_token")
+  ip_address     String?   @map("ip_address")
+  user_agent     String?   @map("user_agent") @db.Text
+  device_name    String?   @map("device_name")
+  device_type    String?   @map("device_type")
+  is_trusted     Boolean   @default(false) @map("is_trusted")
+  expires_at     DateTime  @map("expires_at") @db.Timestamp(6)
+  last_active_at DateTime  @default(now()) @map("last_active_at") @db.Timestamp(6)
+  revoked_at     DateTime? @map("revoked_at") @db.Timestamp(6)
+  created_at     DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+
+  user   User   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+
+  @@index([user_id])
+  @@index([tenant_id])
+  @@index([expires_at])
+  @@map("user_sessions")
+}
+
+// ── UserLoginHistory ──────────────────────────────────────────────────────────
+// Immutable login event log — success and failure — for security analytics.
+model UserLoginHistory {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id        String   @map("user_id") @db.Uuid
+  tenant_id      String?  @map("tenant_id") @db.Uuid
+  ip_address     String?  @map("ip_address")
+  user_agent     String?  @map("user_agent") @db.Text
+  success        Boolean
+  failure_reason String?  @map("failure_reason")
+  country        String?
+  city           String?
+  mfa_used       Boolean  @default(false) @map("mfa_used")
+  created_at     DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([user_id, created_at])
+  @@index([success, created_at])
+  @@map("user_login_history")
+}
+
+// ── PasswordPolicy ────────────────────────────────────────────────────────────
+// One row per tenant; configures the org-wide password requirements.
+model PasswordPolicy {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id            String   @unique @map("tenant_id") @db.Uuid
+  min_length           Int      @default(8) @map("min_length")
+  require_uppercase    Boolean  @default(true) @map("require_uppercase")
+  require_lowercase    Boolean  @default(true) @map("require_lowercase")
+  require_numbers      Boolean  @default(true) @map("require_numbers")
+  require_symbols      Boolean  @default(false) @map("require_symbols")
+  max_age_days         Int      @default(90) @map("max_age_days")
+  history_count        Int      @default(5) @map("history_count")
+  lockout_threshold    Int      @default(5) @map("lockout_threshold")
+  lockout_duration_min Int      @default(30) @map("lockout_duration_min")
+  mfa_required         Boolean  @default(false) @map("mfa_required")
+  session_timeout_min  Int      @default(60) @map("session_timeout_min")
+  max_concurrent_sessions Int   @default(5) @map("max_concurrent_sessions")
+  created_at           DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at           DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  tenant Tenant @relation(fields: [tenant_id], references: [id])
+
+  @@map("password_policies")
+}
+
+// ── ApprovalRequest ───────────────────────────────────────────────────────────
+// Tracks user provisioning, role-change, and privilege escalation approvals.
+model ApprovalRequest {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id       String                @map("tenant_id") @db.Uuid
+  type            ApprovalRequestType
+  status          ApprovalRequestStatus @default(PENDING)
+  requested_by    String                @map("requested_by") @db.Uuid
+  approved_by     String?               @map("approved_by") @db.Uuid
+  target_user_id  String?               @map("target_user_id") @db.Uuid
+  payload         Json                  @default("{}")
+  reason          String?               @db.Text
+  decision_note   String?               @map("decision_note") @db.Text
+  priority        String                @default("NORMAL")
+  expires_at      DateTime?             @map("expires_at") @db.Timestamp(6)
+  decided_at      DateTime?             @map("decided_at") @db.Timestamp(6)
+  created_at      DateTime              @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at      DateTime              @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  tenant      Tenant  @relation(fields: [tenant_id], references: [id])
+  requester   User    @relation("ApprovalRequester", fields: [requested_by], references: [id])
+  decider     User?   @relation("ApprovalDecider", fields: [approved_by], references: [id])
+  target_user User?   @relation("ApprovalTarget", fields: [target_user_id], references: [id])
+
+  @@index([tenant_id, status])
+  @@index([tenant_id, type])
+  @@index([requested_by])
+  @@map("approval_requests")
+}
+
+// ── AccessReview ──────────────────────────────────────────────────────────────
+// Periodic user-access certification campaigns.
+model AccessReview {
+  id           String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String             @map("tenant_id") @db.Uuid
+  name         String
+  description  String?            @db.Text
+  cycle        AccessReviewCycle
+  status       AccessReviewStatus @default(OPEN)
+  reviewer_id  String             @map("reviewer_id") @db.Uuid
+  due_date     DateTime           @map("due_date") @db.Timestamp(6)
+  completed_at DateTime?          @map("completed_at") @db.Timestamp(6)
+  created_by   String             @map("created_by") @db.Uuid
+  created_at   DateTime           @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at   DateTime           @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  tenant   Tenant             @relation(fields: [tenant_id], references: [id])
+  reviewer User               @relation("AccessReviewer", fields: [reviewer_id], references: [id])
+  creator  User               @relation("AccessReviewCreator", fields: [created_by], references: [id])
+  items    AccessReviewItem[]
+
+  @@index([tenant_id])
+  @@index([tenant_id, status])
+  @@map("access_reviews")
+}
+
+// ── AccessReviewItem ──────────────────────────────────────────────────────────
+// One row per (user, role) combination within an access review campaign.
+model AccessReviewItem {
+  id         String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  review_id  String              @map("review_id") @db.Uuid
+  user_id    String              @map("user_id") @db.Uuid
+  role_id    String              @map("role_id") @db.Uuid
+  decision   AccessReviewDecision @default(PENDING)
+  notes      String?             @db.Text
+  decided_at DateTime?           @map("decided_at") @db.Timestamp(6)
+  created_at DateTime            @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at DateTime            @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  review AccessReview @relation(fields: [review_id], references: [id], onDelete: Cascade)
+  user   User         @relation(fields: [user_id], references: [id])
+  role   Role         @relation(fields: [role_id], references: [id])
+
+  @@unique([review_id, user_id, role_id])
+  @@index([review_id])
+  @@index([user_id])
+  @@map("access_review_items")
+}
+
+// ── Delegation ────────────────────────────────────────────────────────────────
+// Temporary delegation of a user's responsibilities (reviewer, approver, etc.)
+model Delegation {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id    String   @map("tenant_id") @db.Uuid
+  delegator_id String   @map("delegator_id") @db.Uuid
+  delegate_id  String   @map("delegate_id") @db.Uuid
+  role_id      String?  @map("role_id") @db.Uuid
+  scope        String?  @db.Text
+  starts_at    DateTime @map("starts_at") @db.Timestamp(6)
+  ends_at      DateTime @map("ends_at") @db.Timestamp(6)
+  is_active    Boolean  @default(true) @map("is_active")
+  created_at   DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updated_at   DateTime @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  tenant    Tenant  @relation(fields: [tenant_id], references: [id])
+  delegator User    @relation("Delegator", fields: [delegator_id], references: [id])
+  delegate  User    @relation("Delegate", fields: [delegate_id], references: [id])
+  role      Role?   @relation(fields: [role_id], references: [id])
+
+  @@index([tenant_id])
+  @@index([delegate_id, is_active])
+  @@index([delegator_id])
+  @@map("delegations")
+}
